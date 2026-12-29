@@ -143,13 +143,12 @@ obs = r[["Lat", "Lon", "TWS"]].resample("10min").median()
 obs["TWD"] = circ(r.TWD, "10min")[0]
 obs = obs.dropna()
 NAME = re.compile(r"(?:SD|EX)_([A-Z0-9]+?)(?:_\d+)?_(\d{2})[A-Za-z]{3}\d{2}_(\d{2})(\d{2})(\d{2})\.grb$")
-fro, downloads, inventory, field13 = [], [], [], None
+fro, files10, inventory, field13 = [], [], [], None
 for path in sorted(glob.glob(os.path.join(GRIBS, "*.grb"))):
     base = os.path.basename(path)
     m = NAME.search(base)
     model = m.group(1)
     dl = pd.Timestamp(f"2026-07-{m.group(2)} {m.group(3)}:{m.group(4)}:{m.group(5)}")
-    downloads.append({"model": model, "t": ts(dl)})
     steps, run, counts = {}, None, {}
     with open(path, "rb") as f:
         while True:
@@ -169,6 +168,8 @@ for path in sorted(glob.glob(os.path.join(GRIBS, "*.grb"))):
                     np.where(lo > 180, lo - 360, lo),
                     eccodes.codes_get_array(gid, "values"))
             eccodes.codes_release(gid)
+    files10.append({"model": model, "dl": ts(dl), "wind": counts.get("10u", 0) > 0 and counts.get("10v", 0) > 0,
+                    "a": ts(run + pd.Timedelta(hours=min(steps)) - EDT), "b": ts(run + pd.Timedelta(hours=max(steps)) - EDT)})
     inventory.append({"file": base, "model": model, **{k2: counts.get(k2, 0)
                      for k2 in ["10u", "10v", "msl", "prate"]}})
     # C13: the HRRR-X 0.025-deg field at 06:00 EDT Friday (run 18Z Thu, +16 h)
@@ -228,12 +229,9 @@ out["c8"] = {"obs": [{"t": ts(t), "v": round(float(v), 2)} for t, v in w8.items(
                    [["model", "t", "f"]].to_dict("records")}
 c9row = F[(F.model == "ECMWF") & (F.t == "2026-07-25 05:00")]
 out["c9"] = c9row[["f", "fd", "o", "od", "t"]].to_dict("records")[0] if len(c9row) else None
-dlt = sorted(pd.Timestamp(d["t"]) for d in downloads)
-ages, cur = [], None
-for t in pd.date_range(START, FINISH, freq="30min"):
-    past = [d for d in dlt if d <= t]
-    ages.append({"t": ts(t), "age": round((t - max(past)).total_seconds() / 3600, 2) if past else None})
-out["c10"] = {"ages": ages, "downloads": downloads}
+# C10: what the files are, not how old anyone's information was. The navigator also
+# used online sources that were not recorded [recall, owner].
+out["c10"] = sorted(files10, key=lambda d: d["dl"])
 out["c11"] = F[["model", "lead"]].assign(aerr=(F.f - F.o).abs().round(2)).to_dict("records")
 
 # ---------- C14 · the wind-band ladder (never had its own chart) ----------

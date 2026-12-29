@@ -10,7 +10,7 @@ instrument record and her crew's performance, committed under the build's
 | `max_expedition_clean.csv.gz` | **the analysis file**: race window, clock and compass faults fixed, directions true, local time; written by `scripts/clean_expedition.py` |
 | `Pogo_50_VPP_Expedition_v2.txt` | design VPP polar, Expedition format. Provenance unattributed — see memo §5 |
 | `SailChart_MaxUSA75050v1.txt` | sail crossover chart, TWS x TWA -> J1/G1/C0/A2/A4/WS |
-| `gribs/*.grb` | the five routing forecasts downloaded ONBOARD, filenames stamped with EDT download time |
+| `gribs/*.grb` | the five forecasts the navigator downloaded and loaded into Expedition; EDT download time in each filename. **Not the navigator's only source**: others were used online and not recorded |
 
 **Use the cleaned file, not the raw exports.** As logged, the raw files have:
 

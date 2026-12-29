@@ -42,10 +42,9 @@ introduction).
 - **Max's instrument data (ALIR 2026)**: private cut only. Findings, corrections and
   chart list: `races/alir2026/docs/max-instruments-exploration.md` and
   `max-dashboard-chart-catalogue.md`. Always analyse `max_expedition_clean.csv.gz`.
-  Open, all owner decisions: (a) are the five GRIBs everything that was downloaded?
-  C10 is blocked on it; (b) where did the polar and sail chart come from? (c) I18:
-  may an instrument-derived VMG be named on a hero-only chart? (d) which charts may
-  leave the private cut; (e) a `decisions/` entry for *k* = 0.940 if any current
+  Open, all owner decisions: (a) where did the polar and sail chart come from? (b) I18:
+  may an instrument-derived VMG be named on a hero-only chart? (c) which charts may
+  leave the private cut; (d) a `decisions/` entry for *k* = 0.940 if any current
   number ships. Actual sails are [recall] and enter only via `events.yaml`.
   Also: `modules/plumgut.js` says Max reached the Gut "half an hour into the ebb";
   the station's published slack is 19:40, which makes it nearer an hour.

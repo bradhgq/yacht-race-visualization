@@ -1,14 +1,12 @@
-/* What the navigator actually knew — C7 + C8 + C9 + C10.
+/* The forecast files loaded into Expedition, scored — C7 + C8 + C9.
 
-   EVIDENCE MODULE: values ride MAXDATA. Class: PREDICTED (the five routing
-   GRIBs that were ON THE BOAT, each stamped with its download time) scored
-   against MEASURED wind at Max's own position.
+   EVIDENCE MODULE: values ride MAXDATA. Class: PREDICTED (the five GRIBs the
+   navigator downloaded and loaded into Expedition) scored against MEASURED wind
+   at Max's own position. forecast.js scores archived model runs against buoys.
 
-   This is the successor to forecast.js, and the difference is the whole point.
-   forecast.js scores ARCHIVED model runs against BUOYS: "was the model good?"
-   This scores the files that were aboard against the wind she measured: "was
-   the information the navigator had good, where he was?" Same chart grammar,
-   strictly better evidence — and no internet data at all.
+   NOT "what the navigator knew". The owner confirmed the navigator also used
+   online sources, which were not recorded [recall]. So never claim these files
+   were the only information, and never plot the age of "the newest forecast".
 
    FORM: forecast vs observed on matched units is a scatter against the 1:1
    line, where distance from the diagonal IS the error and no second axis is
@@ -33,17 +31,18 @@ registerModule({
   section: {
     kind: 'plot',
     height: 'min(560px, 115vw)',
-    title: 'What the navigator knew — the forecasts that were aboard',
+    title: 'How the forecasts in Expedition did',
     note: '<b>When it was blowing 6 kt or more, all three models had less wind than Max got, by 0.9 to ' +
-      '2.5 kt on average.</b> Each dot is one hour from a forecast file that was on the boat, against ' +
-      'the wind Max measured at that hour and place. On the diagonal the forecast was right; ' +
+      '2.5 kt on average.</b> Each dot is one hour from a forecast file loaded into Expedition, ' +
+      'against the wind Max measured at that hour and place. On the diagonal the forecast was right; ' +
       '<b>above it the boat had more wind than forecast, below it less</b>. ' +
       '<b>The lowest dot on the right is the end of the dawn park</b>: GFS had 7.6 kt for 11:00 Friday ' +
       'and Max had 1.8. The files did show a light patch at dawn; they had the wind back hours too early. ' +
       '<b>The upper-left dot is Saturday’s finish</b>: ECMWF had 4.6 kt, Max had 11.7. ' +
       'One miss does not show on a speed chart: for 05:00 Saturday ECMWF had 1.6 kt from <b>243°</b> ' +
       'and Max had 8.4 kt from <b>033°</b>, about 150° apart. ' +
-      '<i>This scores five files from one race, not the models in general.</i> Over the 43 hours at 6 kt ' +
+      '<i>These five files were not the navigator’s only source. Others were used online and not recorded, ' +
+      'so this says how these files did, not what the navigator knew.</i> Over the 43 hours at 6 kt ' +
       'or more: 1.7 kt too low on average, a typical error of 2.0 kt, and 22° in direction (true). ' +
       'Evidence class: <b>predictions vs measurement</b>.',
   },
@@ -52,7 +51,6 @@ registerModule({
     const MONO = 'SF Mono, Menlo, monospace';
     const F = (typeof MAXDATA !== 'undefined' && MAXDATA.fcst) || [];
     if (!F.length) return { traces: [], layout: h.BASE() };
-    const S = MAXDATA.staleness;
 
     const models = [];
     for (const r of F) if (models.indexOf(r.model) < 0) models.push(r.model);
@@ -103,17 +101,6 @@ registerModule({
       arrowcolor: MODEL_COL[fin.model], text: 'Saturday\'s finish breeze',
       font: { size: 9, color: MODEL_COL[fin.model], family: MONO }, align: 'left',
     });
-    /* The staleness fact rides the corner: vertical, inside its own empty slot,
-       claiming no lane the legend or point labels own (label-lane rule). */
-    annotations.push({
-      xref: 'paper', yref: 'paper', x: 0.995, xanchor: 'right', y: 0.03, yanchor: 'bottom',
-      showarrow: false, align: 'right',
-      text: nrw
-        ? `newest file: Thu 19:12`
-        : `newest of these files: ${S.last},<br>${S.afterGunH.toFixed(1)} h after the gun`,
-      font: { size: 9, color: '#4C6274', family: MONO },
-    });
-
     const layout = {
       ...h.BASE(),
       margin: { ...h.BASE().margin, t: 26 },

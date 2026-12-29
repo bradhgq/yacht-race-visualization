@@ -16,10 +16,10 @@ to trust it, and what must not be claimed from it.
 | C4 | Max vs three wind stations | insights | fact | the wind in between |
 | C5 | Sea temperature | insights | fact | that it moved the wind |
 | C6 | Barometer | insights | fact, 29% coverage | anything about the gaps |
-| C7 | Forecast scores | insights, `maxfcst.js` | fact, 43 hours | a ranking of models |
+| C7 | Forecast scores | insights, `maxfcst.js` | fact, 43 hours | a ranking of models, or what the navigator knew |
 | C8 | Forecast vs wind in the park | insights, `maxfcst.js` | fact | why other boats stopped |
 | C9 | ECMWF 150 deg out | insights, `maxfcst.js` | fact | |
-| C10 | Age of the newest forecast | insights | **blocked**: is the set complete? | |
+| C10 | What the five files covered | insights | fact, about the files | how current the navigator's information was |
 | C11 | Error vs age | insights | inference | a trend |
 | C12 | The file with half a wind | insights | fact | why |
 | C13 | HRRR-X field, 06:00 Friday | insights | fact | |

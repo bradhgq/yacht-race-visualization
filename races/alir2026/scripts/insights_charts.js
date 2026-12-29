@@ -208,26 +208,28 @@ CHARTS.c9 = () => {
     showlegend: false }, height: 440 };
 };
 
-/* ── C10 · staleness clock ── */
-CHARTS.c10 = () => ({
-  traces: [
-    { type: 'scatter', mode: 'lines', name: 'age of newest forecast aboard',
-      x: INS.c10.ages.map(a => a.t), y: INS.c10.ages.map(a => a.age),
-      line: { color: SLATE, width: 2, shape: 'linear' }, fill: 'tozeroy', fillcolor: 'rgba(65,80,94,0.08)',
-      hovertemplate: '%{x}<br>newest data aboard: %{y:.1f} h old<extra></extra>' },
-    { type: 'scatter', mode: 'markers', name: 'download',
-      x: INS.c10.downloads.map(d => d.t), y: INS.c10.downloads.map(() => 0),
-      marker: { size: 10, symbol: 'triangle-up', color: HERO, line: { color: '#FDFEFD', width: 1.5 } },
-      customdata: INS.c10.downloads.map(d => d.model),
-      hovertemplate: '%{x}<br>%{customdata} downloaded<extra></extra>' },
-  ],
-  layout: { ...BASE(), margin: { ...BASE().margin, t: 24 },
-    annotations: [{ xref: 'paper', yref: 'paper', x: 0.02, y: 0.95, xanchor: 'left', yanchor: 'top',
-      showarrow: false, align: 'left',
-      text: 'True only if these five files are all there were.<br>Not confirmed yet.',
-      font: { size: 9.5, color: '#A33B3B', family: MONO } }],
-    xaxis: tX(), yaxis: { ...GAX, rangemode: 'tozero', title: { text: 'Forecast age (hours)', font: AXFONT } },
-    showlegend: false } });
+/* ── C10 · the files: download time and hours covered ──
+   Was an "age of the newest forecast" clock. That needs these files to be the
+   only source, and they were not. */
+CHARTS.c10 = () => {
+  const rows = INS.c10, nm = { GFS: 'GFS', HRRR: 'HRRR', HRRRX: 'HRRR-X', ECMWF: 'ECMWF' };
+  const lab = d => `${nm[d.model]} · ${d.dl.slice(8, 10) === '22' ? 'Wed' : 'Thu'} ${d.dl.slice(11)}`;
+  const start = INS.phases[0].a, end = INS.phases[INS.phases.length - 1].b;
+  return { traces: [
+    ...rows.map(d => ({ type: 'scatter', mode: 'lines', x: [d.a, d.b], y: [lab(d), lab(d)], showlegend: false,
+      line: { color: d.wind ? MODELCOL(d.model) : '#B8C2CB', width: 9 },
+      hovertemplate: `${lab(d)}<br>covers ${d.a.slice(5)} to ${d.b.slice(5)}${d.wind ? '' : '<br>one wind component only'}<extra></extra>` })),
+    { type: 'scatter', mode: 'markers', name: 'downloaded', x: rows.map(d => d.dl), y: rows.map(lab),
+      marker: { size: 11, symbol: 'diamond', color: '#17293A', line: { color: '#FDFEFD', width: 2 } },
+      hovertemplate: 'downloaded %{x}<extra></extra>' },
+  ], layout: { ...BASE(), margin: { ...BASE().margin, t: 30, l: narrow() ? 122 : 136 },
+    shapes: [{ type: 'rect', xref: 'x', yref: 'paper', x0: start, x1: end, y0: 0, y1: 1,
+      fillcolor: '#17293A', opacity: 0.05, line: { width: 0 }, layer: 'below' }],
+    xaxis: { ...tX(), range: ['2026-07-22 12:00', '2026-07-26 00:00'] },
+    yaxis: { ...GAX, type: 'category', autorange: 'reversed' },
+    showlegend: true, legend: { orientation: 'h', x: 0, y: 1.02, yanchor: 'bottom', font: { size: 10, family: MONO } } },
+    height: 330 };
+};
 
 /* ── C11 · error vs lead ── */
 CHARTS.c11 = () => {

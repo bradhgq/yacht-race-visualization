@@ -65,9 +65,12 @@ change with the averaging window. Average angles as vectors, never with a median
 
 The files showed a light patch around 05:00 Friday but had the wind back hours early:
 for 11:00 GFS had 7.6 kt and Max had 1.8. For 05:00 Saturday ECMWF had 1.6 kt from
-243, Max had 8.4 kt from 033. `EX_HRRR_0027` holds one wind component only. The
-newest file was downloaded Thursday 19:12, 5.3 h after the gun; what that means
-depends on whether the five files are the complete set.
+243, Max had 8.4 kt from 033. `EX_HRRR_0027` holds one wind component only.
+
+These are the five files the navigator downloaded and loaded into Expedition (owner,
+2026-12-29). They were not the only source: others were used online and were not
+recorded [recall]. So score the files, and claim nothing about what the navigator
+knew or how old that information was.
 
 **Boat speed against the design [fact for the arithmetic].** Above 6 kt, 25.6 h
 scored: 172 nm sailed against 223 nm of target, 22.9% short.
@@ -126,15 +129,15 @@ These were published on the review pages and are wrong:
 | 87 or 88 maneuvers | 42 |
 | Plum Gut ebb 2.7x stronger than predicted, slack 20 min late | weaker than predicted |
 | current over 1.5 kt for about 12 h | withdrawn |
+| 88% of the race sailed on Thursday-evening forecasts; "what the navigator knew" | withdrawn: other sources were in use |
 | ECMWF 162 deg out; pooled direction error 29 deg | 150 deg; 22 deg |
 
 ## 5. Decisions for the owner
 
-1. **Is the GRIB set complete?** The age-of-forecast chart (C10) waits on this.
-2. **Where did the polar and the sail chart come from?** Neither file says. The "22.9%
+1. **Where did the polar and the sail chart come from?** Neither file says. The "22.9%
    short" figure is only as good as the polar.
-3. **VMG.** Invariant I18 bans the word because tracker data carries no wind. Max's
+2. **VMG.** Invariant I18 bans the word because tracker data carries no wind. Max's
    log does. Using it needs an owner ruling and an amendment first.
-4. **Public cut.** Which of these charts, if any, may leave the private cut. C26 and
+3. **Public cut.** Which of these charts, if any, may leave the private cut. C26 and
    C27 describe identifiable people's work.
-5. **Calibration.** If a current number ships, *k* = 0.940 needs a `decisions/` entry.
+4. **Calibration.** If a current number ships, *k* = 0.940 needs a `decisions/` entry.

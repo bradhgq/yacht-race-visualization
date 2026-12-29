@@ -68,7 +68,7 @@ def exhibits():
 qa = exhibits()
 STATIONS = [
     ("maxtruth", "C29", None), ("maxwind", "C1 · C2", None),
-    ("maxfcst", "C7 to C10", "Are these five forecast files all that were downloaded? If there were more, this chart is incomplete."),
+    ("maxfcst", "C7 to C9", None),
     ("maxpolar", "C14 · C15", "Where did the design speeds come from: the builder, Expedition, or tuning on the boat? The file does not say."),
     ("maxsails", "C15 · C16", None),
 ]

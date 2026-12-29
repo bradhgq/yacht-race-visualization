@@ -39,18 +39,20 @@ def main(insights_path, out_path):
             ("C6", "CANDIDATE", "c6", "Barometer, with its gaps",
              "Logged on only 29% of readings, between 1018 and 1023 hPa. The breaks are real gaps. It shows no large pressure change in the hours it covers, and nothing more. <b>[fact]</b>"),
         ]),
-        ("B", "The forecasts that were on board",
-         "The dashboard’s other forecast chart scores archived models against buoys. These score the five files "
-         "that were on the boat against the wind Max measured.", [
+        ("B", "The forecasts loaded into Expedition",
+         "The dashboard’s other forecast chart scores archived models against buoys. These score the five "
+         "files the navigator downloaded and loaded into Expedition, against the wind Max measured. The navigator "
+         "also used other sources online, which were not recorded. So these charts say how the files did, not "
+         "what the navigator knew.", [
             ("C7", "CANDIDATE", "c7", "How the forecast files scored",
              "Average error against the wind Max measured, using hours with 6 kt or more. Solid bars are the average miss (below zero means too little wind); pale bars are the typical size of the miss. All three models were too low, and GFS was closest. Direction was typically off by 17° for GFS, 18° for HRRR-X and 40° for ECMWF. <b>[fact]</b> for these 43 hours; far too few to rank the models in general."),
-            ("C7–C10", "SHIPPED", "module:maxfcst", "", ""),
-            ("C8", "CANDIDATE", "c8", "The park lasted longer than forecast",
+            ("C7–C9", "SHIPPED", "module:maxfcst", "", ""),
+            ("C8", "CANDIDATE", "c8", "The park lasted longer than these files had it",
              "Measured wind (line) against every value the files held for those hours (diamonds). They did show a light patch around 05:00. From 07:00 to 11:00 most had 4 to 7.6 kt while Max had 1.8 to 3.7, and the wind did not fill until about noon. <b>[fact]</b> for Max’s position; it says nothing about the other boats."),
             ("C9", "CANDIDATE", "c9", "The forecast that was 150° out",
              "For 05:00 Saturday the ECMWF file had 1.6 kt from 243°. Max measured 8.4 kt from 033°. Arrows point where the wind is going. <b>[fact]</b> Directions are true. An earlier version said 162°, because it compared a magnetic reading with a true forecast."),
-            ("C10", "BLOCKED", "c10", "How old the forecast was",
-             "Hours since the newest of the five files was downloaded. The last is stamped 19:12 on Thursday, 5.3 hours after the start. <b>On hold:</b> this only means something if no other forecasts were downloaded, which is not confirmed."),
+            ("C10", "CANDIDATE", "c10", "What the five files covered",
+             "When each file was downloaded (diamond) and the hours it covers (bar). Shading marks the race. The grey bar is the file with only half a wind. <b>[fact]</b> for the files. It does not show how current the navigator’s information was. <b>Correction:</b> an earlier version charted the age of the newest forecast on board. Other sources were in use, so that is withdrawn."),
             ("C11", "CANDIDATE", "c11", "Did older forecasts do worse?",
              "Size of the wind-speed error against hours since download. There is no fitted line on purpose: 80 points from one race cannot separate the age of a forecast from the weather it was covering. <b>[inference]</b>, low confidence."),
             ("C12", "CANDIDATE", "c12", "The file with half a wind",
@@ -201,7 +203,7 @@ code{{font-family:var(--mono);font-size:12px;background:var(--inset);padding:1px
       several findings changed. Those charts say what changed.</p>
     <div class="legendrow">
       <span class="chip ship">SHIPPED</span><span class="chip">CANDIDATE</span>
-      <span class="chip block">BLOCKED</span><span class="chip priv">PRIVATE</span>
+      <span class="chip priv">PRIVATE</span>
       <span class="chip spec">SPECULATIVE</span>
     </div>
   </header>
