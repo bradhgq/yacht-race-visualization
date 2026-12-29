@@ -22,26 +22,43 @@ TRACKS = os.path.join(R, "raw/alir2026_tracks_clean.csv")
 K = 0.940
 FINISH = pd.Timestamp("2026-07-25 11:57:18")
 
-r = pd.read_csv(CLEAN, index_col=0, parse_dates=True)
+r = pd.read_csv(CLEAN, index_col=0, parse_dates=True, low_memory=False)   # directions are TRUE
 out = {}
 
-# ---- C1/C2 wind ribbon: TWD with TWS as magnitude, 5-min medians.
-# "u" is the UNWRAPPED direction (continuous degrees, no 0/360 seam): the race
-# spans only 424 deg = 1.2 turns, so an unrolled compass axis renders the park's
-# 348-degree excursion as one continuous trace instead of a jump at north.
-w = r[["TWD", "TWS"]].resample("5min").median().dropna()
-uw = np.degrees(np.unwrap(np.radians(w.TWD.values)))
-out["wind"] = [{"t": t.strftime("%Y-%m-%d %H:%M"), "d": round(float(a), 1),
-                "u": round(float(c), 1), "s": round(float(b), 2)}
-               for t, (a, b), c in zip(w.index, w.values, uw)]
-park = r.loc["2026-07-24 04:00":"2026-07-24 12:00", "TWD"].resample("5min").median().dropna()
-un = np.degrees(np.unwrap(np.radians(park.values)))
+def circ(s, win):
+    """Vector mean of a compass channel per window, and how steady it was (0-1).
+    A plain median of angles is wrong wherever they straddle north."""
+    a = np.radians(s.dropna())
+    z = pd.DataFrame({"s": np.sin(a), "c": np.cos(a)}).resample(win).mean()
+    return np.degrees(np.arctan2(z.s, z.c)) % 360, np.hypot(z.s, z.c)
+
+
+# ---- C1/C2 wind ribbon: 5-minute vector-mean direction, true, with median TWS.
+# "u" is the direction unrolled past 360 so the trace has no seam at north. Where
+# the wind had no steady direction (steadiness < 0.5) the point is left out and
+# the unrolling restarts: which way round it went through that gap is unknowable.
+d5, k5 = circ(r.TWD, "5min")
+s5 = r.TWS.resample("5min").median()
+rows, prev = [], None
+for t in d5.index:
+    if np.isnan(d5[t]) or np.isnan(s5[t]):
+        continue
+    if k5[t] < 0.5:
+        rows.append({"t": t.strftime("%Y-%m-%d %H:%M"), "d": None, "u": None, "s": round(float(s5[t]), 2)})
+        prev = None
+        continue
+    u = float(d5[t]) if prev is None else prev + (float(d5[t]) - prev + 180) % 360 - 180
+    prev = u
+    rows.append({"t": t.strftime("%Y-%m-%d %H:%M"), "d": round(float(d5[t]), 1), "u": round(u, 1), "s": round(float(s5[t]), 2)})
+out["wind"] = rows
+inpark = slice("2026-07-24 04:00", "2026-07-24 11:59:59")
+q = np.sort(d5[inpark][k5[inpark] >= 0.5].dropna().values)
+g = np.diff(np.r_[q, q[0] + 360]); i = int(np.argmax(g))
 out["park"] = {"from": "2026-07-24 04:00", "to": "2026-07-24 12:00",
-               "rangeDeg": round(float(un.max() - un.min())),
-               "cumDeg": round(float(np.abs(np.diff(un)).sum())),
-               "raceCumDeg": round(float(np.abs(np.diff(np.degrees(np.unwrap(np.radians(
-                   r.TWD.dropna().resample("5min").median().dropna().values))))).sum())),
-               "pctUnder3": round(100 * float(r.loc["2026-07-24 04:00":"2026-07-24 12:00", "TWS"].lt(3).mean()))}
+               "arcDeg": round(float(360 - g[i])), "emptyFrom": round(float(q[i])),
+               "emptyTo": round(float((q[i] + g[i]) % 360)),
+               "calm": [w["t"] for w in rows if w["d"] is None],
+               "pctUnder3": round(100 * float(r.TWS[inpark].lt(3).mean()))}
 
 # ---- polar
 tws_ax, twa_ax, grid = [], None, []
@@ -104,7 +121,9 @@ out["sailTotals"] = [{"sail": k2, "hours": round(len(v) * 10 / 3600, 1),
 # ---- forecasts vs measured
 try:
     import eccodes
-    obs = r[["Lat", "Lon", "TWS", "TWD"]].resample("10min").median().dropna()
+    obs = r[["Lat", "Lon", "TWS"]].resample("10min").median()
+    obs["TWD"] = circ(r.TWD, "10min")[0]
+    obs = obs.dropna()
     NAME = re.compile(r"(?:SD|EX)_([A-Z0-9]+?)(?:_\d+)?_(\d{2})[A-Za-z]{3}\d{2}_(\d{2})(\d{2})(\d{2})\.grb$")
     rowsF, downloads = [], []
     for path in sorted(glob.glob(os.path.join(GRIBS, "*.grb"))):
@@ -152,25 +171,30 @@ try:
 except ImportError:
     sys.stderr.write("eccodes missing — forecast constants omitted\n")
 
-# ---- C29 corroboration vs the YB tracker
+# ---- C29 corroboration vs the YB tracker: only fixes with an instrument fix within 5 s
 yb = pd.read_csv(TRACKS); yb = yb[yb.boat_name == "Max"].copy()
-yb["t"] = (pd.to_datetime(yb.epoch, unit="s", utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None))
+yb["t"] = pd.to_datetime(yb.epoch, unit="s") - pd.Timedelta(hours=4)
 yb = yb.set_index("t").sort_index()
+yb = yb[(yb.index >= r.index[0]) & (yb.index <= r.index[-1])]
 e = r.dropna(subset=["Lat", "Lon"])[["Lat", "Lon"]]
-ei = e.reindex(e.index.union(yb.index)).interpolate(limit_direction="both").reindex(yb.index)
-sep = 3440.065 * np.sqrt(np.radians(ei.Lat - yb.lat) ** 2 +
-                         (np.cos(np.radians((ei.Lat + yb.lat) / 2)) * np.radians(ei.Lon - yb.lon)) ** 2)
-sep = sep.dropna()
-out["truth"] = {"n": int(len(sep)), "medianM": round(float(sep.median()) * 1852, 1),
-                "p95Nm": round(float(sep.quantile(.95)), 3), "maxNm": round(float(sep.max()), 3),
-                "hist": [{"b": round(float(lo), 3), "n": int(c)} for c, lo in
-                         zip(*np.histogram(sep.clip(0, .35), bins=24, range=(0, .35)))][:24]}
-seg = r.loc["2026-07-25 11:40":"2026-07-25 12:10"].dropna(subset=["Lat", "Lon"])
-d = 3440.065 * np.sqrt(np.radians(seg.Lat - 40.8619) ** 2 +
-                       (np.cos(np.radians((seg.Lat + 40.8619) / 2)) * np.radians(seg.Lon + 73.6603)) ** 2)
-out["finish"] = {"crossing": d.idxmin().strftime("%Y-%m-%d %H:%M:%S"), "distNm": round(float(d.min()), 4),
-                 "officialLocal": "2026-07-25 11:57:18",
-                 "deltaS": round((d.idxmin() - FINISH).total_seconds())}
+near_s = np.abs((e.index[e.index.get_indexer(yb.index, method="nearest")] - yb.index).total_seconds())
+n_all, yb = len(yb), yb[near_s <= 5]
+ei = e.reindex(e.index.union(yb.index)).interpolate("time").reindex(yb.index)
+sep = 1852 * np.hypot((ei.Lat - yb.lat) * 60, (ei.Lon - yb.lon) * 60 * np.cos(np.radians(yb.lat)))
+c, _ = np.histogram(sep.clip(0, 20.5), bins=np.arange(0, 22))
+out["truth"] = {"n": int(len(sep)), "nInRace": int(n_all), "medianM": round(float(sep.median()), 1),
+                "p95M": round(float(sep.quantile(.95)), 1), "maxM": round(float(sep.max())),
+                "hist": [{"m": int(i), "n": int(k)} for i, k in enumerate(c)]}
+# The line runs due west from the Glen Cove light (40 51 43 N, 73 39 37 W) to a vessel ~0.075 nm off (SI).
+LAT, LON = 40 + 51 / 60 + 43 / 3600, -(73 + 39 / 60 + 37 / 3600)
+f = e.loc["2026-07-25 11:50":]
+i = int(np.argmax((f.Lat.values[:-1] >= LAT) & (f.Lat.values[1:] < LAT)))
+w = (f.Lat.iloc[i] - LAT) / (f.Lat.iloc[i] - f.Lat.iloc[i + 1])
+tc = f.index[i] + (f.index[i + 1] - f.index[i]) * w
+lon = f.Lon.iloc[i] + (f.Lon.iloc[i + 1] - f.Lon.iloc[i]) * w
+out["finish"] = {"crossing": tc.strftime("%Y-%m-%d %H:%M:%S"), "officialLocal": "2026-07-25 11:57:18",
+                 "westOfLightNm": round(float((LON - lon) * 60 * np.cos(np.radians(LAT))), 3),
+                 "deltaS": round((tc - FINISH).total_seconds())}
 
 print("/* GENERATED by races/alir2026/scripts/gen_max_constants.py — do not hand-edit.")
 print("   EVIDENCE, class: MEASURED (Max's own instruments) + PREDICTED (the onboard")

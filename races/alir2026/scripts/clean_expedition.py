@@ -1,169 +1,165 @@
 #!/usr/bin/env python3
-"""Clean Max's Expedition export into an analysis-ready race-window file.
+"""Clean Max's Expedition export into the race-window analysis file.
 
-    .venv/bin/python races/alir2026/scripts/clean_expedition.py <raw_dir> <out.csv>
+    pip install pygeomag          # on top of starter/requirements.txt
+    .venv/bin/python races/alir2026/scripts/clean_expedition.py races/alir2026/raw/max \
+        races/alir2026/raw/max/max_expedition_clean.csv.gz
 
-Every downstream number in races/alir2026/docs/max-instruments-exploration.md
-comes from this file's output, not from the raw export. The raw export has four
-defects that each silently corrupt a different class of analysis, so the
-cleaning is not cosmetic:
+Every instrument number on the Max pages comes from this file's output.
 
-1. A SECOND INTERLEAVED DATA STREAM. 4.09% of race-window rows carry no
-   position, a stale active waypoint, and boat state inconsistent with the
-   adjacent row (at 07:03:44 Sat, SOG 0.2/HDG 343 alternating row-by-row with
-   SOG 6.5/HDG 274). Left in, it turns 17 real waypoint changes into 414 and
-   invents a "navigator cycling routes at dawn" that never happened. Identified
-   by the absence of a position fix, which is the one thing the ghost never
-   carries. Scalar wind/speed medians are unaffected either way.
-2. DUPLICATE TIMESTAMPS (164 rows, almost all in exp_0725.csv) — the two
-   streams colliding on the same millisecond.
-3. A -26 DEGREE HEADING FLICKER (owner-reported and confirmed): HDG drops
-   ~25.7 deg and returns, on 7.17% of samples, steadily all race. COG does not
-   move with it. It propagates into TWD, which is HDG-referenced; TWA is
-   immune, so all polar, point-of-sail, sail-crossover and maneuver work is
-   unaffected either way.
-4. BOAT-SPEED SPIKES. ~20 samples of 162,819 (0.012%): one 13-second burst at
-   11:33 Fri reading 22-24 kt while SOG held 3.4, plus a single 35.0 kt sample
-   and a handful of isolated ones. A paddlewheel artefact, not sailing.
-5. GPS OUTLIERS. 0.63% of fixes imply an impossible speed over ground.
+DIRECTIONS ARE TRUE. Expedition logged COG, HDG and TWD in degrees MAGNETIC
+(logged COG sits 12.4 deg above the bearing between successive GPS fixes; the
+WMM2025 variation here is 12.4-13.4 W). `COG`, `HDG` and `TWD` in the output are
+converted to true so they can be compared with forecasts, buoys, charts and
+tidal axes. The magnetic values are kept as `COG_mag`, `HDG_mag`, `TWD_mag`.
 
-Two channels are flagged UNUSABLE rather than cleaned, because no filter
-rescues them: `ROT` (offset ~180 and correlating only r=0.32 with the observed
-heading rate — turn rate is derived from HDG here instead) and the line-geometry
-group `DistToLn`/`BelowLn`/`Port|Stbd lat|lon` (they reference a line at
-Hempstead Harbour, not the ALIR start or finish).
+What is removed:
+1. A MIS-STAMPED TAIL, 230 rows. The last lines of exp_0725.csv are stamped
+   Saturday 07:03 but their own GPS clock reads Sunday 26 July 14:52 UTC, with
+   the boat at rest. Found where the file's clock jumps backwards. Left in, it
+   interleaves a stationary boat with the moving one for four minutes.
+2. EMPTY ROWS, 1,750: no sensor data at all. These are the logger's gaps.
+3. One duplicate timestamp (the less complete copy).
+
+What is changed:
+4. A SLOW CLOCK, 27,509 rows stamped Thu 20:15:06 to Fri 04:01:00. After a logger
+   drop-out the PC clock came back 126.7 s behind and stayed there. The log's own
+   GPS clock shows it, and so does the YB tracker: positions disagree by up to
+   560 m as stamped and about 6 m once shifted. `TimeFixed` = 1 on the rows moved.
+5. THE 26-DEGREE HEADING FAULT, 12,688 rows (7.9%). HDG steps down ~26 deg and
+   back within seconds while COG does not move. Each step is followed in and out
+   (a state machine), which leaves 22 stray 26-deg jumps; testing against a
+   rolling median instead leaves 915. TWD carries the same fault and is rebuilt
+   from the repaired heading plus TWA. TWA never uses heading.
+6. BOAT-SPEED GLITCHES, 139 samples blanked: more than 4 kt from the local
+   30-second median, or above 14 kt.
+7. One zero depth.
+
+What is only flagged: `BspFlag` = zero_while_moving where the log reads 0 at
+1 kt or more over the ground (1,017 rows, most of them Friday 10:30-11:10).
+
+NOT done, on purpose: rows without a GPS fix stay (their other channels are
+good), and no position is filtered (none sits over 20 m from its neighbours).
+An earlier version dropped 4,683 rows for the first and 994 fixes for the second.
 """
-import sys
-import os
 import glob
+import os
+import sys
 
 import numpy as np
 import pandas as pd
+from pygeomag import GeoMag
 
-START = pd.Timestamp("2026-07-23 13:55:00")
+GUN = pd.Timestamp("2026-07-23 13:55:00")
 FINISH = pd.Timestamp("2026-07-25 11:57:18")
-EDT_OFFSET = pd.Timedelta(hours=4)
-
-# A Pogo 50's VPP tops out at 12.22 kt inside this race's wind range (TWS never
-# exceeded 16.9 kt), and measured SOG peaked at 10.7. 14 kt is comfortably
-# outside anything sailed and comfortably inside the 22-35 kt spikes.
-BSP_ABSOLUTE_MAX = 14.0
-BSP_DESPIKE_WINDOW = 31          # samples (~30 s at 1 Hz)
-BSP_DESPIKE_TOLERANCE = 4.0      # kt from the local rolling median
-MAX_GROUND_SPEED = 15.0          # kt implied between consecutive GPS fixes
-HDG_BASELINE_WINDOW = 121        # samples (~2 min at 1 Hz) for the flicker baseline
-
-UNUSABLE = ["ROT", "DistToLn", "BelowLn", "TmToLn", "RchTmToLn", "RchDtToLn",
-            "Port lat", "Port lon", "Stbd lat", "Stbd lon"]
+EDT = pd.Timedelta(hours=4)
+FAULT = 26.0                     # deg; step in/out medians 26.1, crab-angle estimate 25.7
+BSP_MAX, BSP_TOL, BSP_WIN = 14.0, 4.0, 31
+SENSORS = ["BSP", "SOG", "COG", "HDG", "TWA", "TWS", "TWD", "AWA", "AWS", "Heel",
+           "Rudder", "SeaTemp", "Depth", "Lat", "Lon"]
 
 
 def wrap(deg):
-    """Signed angular difference in (-180, 180]."""
+    """Signed angular difference in [-180, 180)."""
     return (deg + 180) % 360 - 180
 
 
-def load_raw(src_dir):
-    files = sorted(glob.glob(os.path.join(src_dir, "*exp_*.csv")))
-    if not files:
-        sys.exit(f"no exp_*.csv in {src_dir}")
-    df = pd.concat([pd.read_csv(f, low_memory=False) for f in files], ignore_index=True)
-    df["t"] = pd.to_datetime(df["UTC"], unit="D", origin="1899-12-30") - EDT_OFFSET
-    return df.sort_values("t").reset_index(drop=True)
+def load_raw(src):
+    parts = []
+    for f in sorted(glob.glob(os.path.join(src, "**", "exp_*.csv"), recursive=True)):
+        d = pd.read_csv(f, low_memory=False)
+        d["tail"] = (d.UTC.diff() * 86400 < -5).cumsum() > 0   # the file's clock ran backwards
+        parts.append(d)
+    if not parts:
+        sys.exit(f"no exp_*.csv under {src}")
+    df = pd.concat(parts, ignore_index=True)
+    df["t"] = pd.to_datetime(df.UTC, unit="D", origin="1899-12-30").dt.round("ms") - EDT
+    return df
+
+
+def fix_slow_clock(df, report=print):
+    """Shift the block whose stamps trail its own GPS clock by about two minutes."""
+    lag = (df.UTC - df["GPS time"]) * 86400                     # stamp minus GPS clock, s
+    slow = (lag + 125).abs() < 6
+    o = df.t[~df["tail"]].sort_values(kind="stable")
+    run = (o.diff().dt.total_seconds() > 5).cumsum().reindex(df.index)      # unbroken stretches of log
+    block = run.between(run[slow].min(), run[slow].max())
+    a, b = df.t[block].min(), df.t[block].max()
+    shift = lag[(lag.abs() < 10)].median() - lag[slow].median()
+    df["TimeFixed"] = block.astype(int)
+    df.loc[block, "t"] += pd.Timedelta(seconds=round(shift, 1))
+    report(f"slow clock             {int(block.sum())} rows moved +{shift:.1f} s ({a:%a %H:%M:%S} to {b:%a %H:%M:%S} as stamped)")
+    return df
+
+
+def heading_fault(hdg, dt):
+    """True while the compass is in its low state. The fault is one-sided, so a
+    step of about -26 always enters it and a step of about +26 always leaves."""
+    step = np.r_[np.nan, wrap(np.diff(hdg))]
+    out, on = np.zeros(len(hdg), bool), False
+    for i in range(1, len(hdg)):
+        if dt[i] > 5:
+            on = False
+        elif -31 < step[i] < -20:
+            on = True
+        elif 20 < step[i] < 31:
+            on = False
+        out[i] = on
+    return out & ~np.isnan(hdg)
 
 
 def clean(df, report=print):
-    n0 = len(df)
-    df = df[(df.t >= START) & (df.t <= FINISH)].copy()
-    report(f"  race window          {n0:>7d} -> {len(df):>7d} rows")
+    df = fix_slow_clock(df, report)
+    r = df[(df.t >= GUN) & (df.t <= FINISH)].sort_values("t", kind="stable").reset_index(drop=True)
+    report(f"race window            {len(df)} -> {len(r)} rows")
 
-    # (1) the ghost stream: no position fix, ever. Drop before deduping, so a
-    # colliding timestamp resolves to the real row rather than by luck of order.
-    ghost = df.Lat.isna() | df.Lon.isna()
-    df = df[~ghost]
-    report(f"  drop ghost stream    {ghost.sum():>7d} rows removed ({100*ghost.mean():.2f}%)")
+    def drop(mask, what):
+        nonlocal r
+        report(f"{what:<22s} {int(mask.sum())} rows removed")
+        r = r[~mask].reset_index(drop=True)
 
-    # (2) duplicate timestamps
-    dup = df.t.duplicated(keep="first")
-    df = df[~dup].set_index("t")
-    report(f"  drop duplicate ts    {dup.sum():>7d} rows removed")
+    drop(r["tail"], "mis-stamped tail")
+    drop(r[SENSORS].isna().all(axis=1), "empty rows")
+    order = r[SENSORS].notna().sum(axis=1).sort_values(ascending=False, kind="stable").index
+    keep = r.loc[order].drop_duplicates("t").index
+    drop(~r.index.isin(keep), "duplicate time")
 
-    # (3) boat-speed spikes: absolute ceiling plus a local-median despike, so a
-    # sustained-but-wrong burst dies as well as a single sample.
-    bsp = df.BSP.copy()
-    local = bsp.rolling(BSP_DESPIKE_WINDOW, center=True, min_periods=5).median()
-    bad = (bsp > BSP_ABSOLUTE_MAX) | ((bsp - local).abs() > BSP_DESPIKE_TOLERANCE)
-    df.loc[bad.fillna(False), "BSP"] = np.nan
-    report(f"  despike BSP          {int(bad.sum()):>7d} samples nulled "
-           f"(max was {bsp.max():.1f} kt, now {df.BSP.max():.1f})")
+    med = r.BSP.rolling(BSP_WIN, center=True, min_periods=5).median()
+    bad = (r.BSP > BSP_MAX) | ((r.BSP - med).abs() > BSP_TOL)
+    r["BSP"] = r.BSP.where(~bad)
+    stuck = (r.BSP == 0) & (r.SOG >= 1.0)
+    r["BspFlag"] = np.where(bad, "removed", np.where(stuck, "zero_while_moving", ""))
+    report(f"boat-speed glitches    {int(bad.sum())} blanked; {int(stuck.sum())} flagged stuck at 0")
 
-    # (4) GPS outliers: an implied speed no 50-footer reaches means a bad fix.
-    lat, lon = df.Lat.values, df.Lon.values
-    dt = np.diff(df.index.values).astype("timedelta64[ms]").astype(float) / 3.6e6
-    step = np.hypot(np.diff(lat), np.diff(lon) * np.cos(np.radians(lat[:-1]))) * 60
-    implied = np.divide(step, dt, out=np.full_like(step, np.nan), where=dt > 0)
-    bad_fix = np.concatenate([[False], implied > MAX_GROUND_SPEED])
-    df.loc[bad_fix, ["Lat", "Lon"]] = np.nan
-    report(f"  drop GPS outliers    {int(bad_fix.sum()):>7d} fixes nulled "
-           f"(implied up to {np.nanmax(implied):.0f} kt)")
+    fault = heading_fault(r.HDG.values, r.t.diff().dt.total_seconds().values)
+    r["HDG_mag"] = ((r.HDG + np.where(fault, FAULT, 0)) % 360).round(1)
+    r["HdgRepaired"] = fault.astype(int)
+    r["TWD_mag"] = ((r.HDG_mag + r.TWA) % 360).round(1)
+    r["COG_mag"] = r.COG
+    report(f"heading fault          {int(fault.sum())} repaired ({100*fault.mean():.2f}%)")
 
-    # (5) the -26 deg heading flicker (owner-reported, 2026-07-27; confirmed).
-    # HDG intermittently drops ~25.7 deg and returns, 7.17% of samples, at a
-    # steady 7-9.5% in every 3-hour block of the race. It is one-sided: 5.76%
-    # of samples sit within 3 deg of -26 and only 0.03% near +26, so it is a
-    # discrete fault state, not symmetric noise. COG does not move with it
-    # (the boat is not turning), and the tell is the crab angle: HDG-COG runs
-    # +4.1 deg normally and -20.9 deg during a flicker. Repairing restores it
-    # to +4.2, which is what a correct repair looks like.
-    unwrapped = pd.Series(np.degrees(np.unwrap(np.radians(df.HDG.ffill()))), index=df.index)
-    residual = wrap(unwrapped - unwrapped.rolling(HDG_BASELINE_WINDOW, center=True,
-                                                  min_periods=20).median())
-    flicker = ((residual > -32) & (residual < -20)).fillna(False)
-    offset = -residual[flicker].median()
-    df.loc[flicker, "HDG"] = (df.loc[flicker, "HDG"] + offset) % 360
-    report(f"  repair HDG flicker   {int(flicker.sum()):>7d} samples +{offset:.1f} deg "
-           f"({100*flicker.mean():.2f}% of rows)")
+    # magnetic -> true with the local variation, sampled every ~10 minutes
+    pos = r.set_index("t")[["Lat", "Lon"]].interpolate("time", limit_direction="both").values
+    gm, at = GeoMag(), np.arange(0, len(r), 600)
+    var = np.interp(np.arange(len(r)), at,
+                    [gm.calculate(glat=pos[i][0], glon=pos[i][1], alt=0, time=2026.56).d for i in at])
+    for ch in ("COG", "HDG", "TWD"):
+        r[ch] = ((r[ch + "_mag"] + var) % 360).round(1)
+    report(f"magnetic -> true       variation {var.max():.1f} to {var.min():.1f} deg")
 
-    # TWD is HDG-referenced (logged TWD matches HDG+TWA within 5 deg for 92.6%
-    # of samples), so it inherits the fault. Recompute it from the repaired
-    # heading rather than patching the logged value, which keeps the wind
-    # direction self-consistent with the heading it is derived from.
-    df["TWD"] = (df.HDG + df.TWA) % 360
-    report("  recompute TWD from repaired HDG + TWA (TWA is unaffected: it "
-           "derives from AWA/AWS/BSP, no heading)")
-
-    # (6) sundries
-    zero_depth = int((df.Depth == 0).sum())
-    df.loc[df.Depth == 0, "Depth"] = np.nan
-    report(f"  null zero depths     {zero_depth:>7d} samples")
-
-    present = [c for c in UNUSABLE if c in df.columns]
-    df = df.drop(columns=present)
-    report(f"  drop unusable        {len(present)} channels: {', '.join(present)}")
-
-    # Turn rate, since ROT could not be trusted.
-    hdg_rate = ((df.HDG.diff() + 180) % 360 - 180) / \
-        (df.index.to_series().diff().dt.total_seconds() / 60)
-    df["TurnRate"] = hdg_rate.replace([np.inf, -np.inf], np.nan).clip(-90, 90)
-
-    live = [c for c in df.columns if df[c].notna().any()]
-    return df[live]
-
-
-def main(src_dir, out_path):
-    print("CLEANING")
-    df = clean(load_raw(src_dir))
-    df.to_csv(out_path)
-    print(f"\nwrote {out_path}  ({len(df)} rows x {df.shape[1]} channels, "
-          f"{os.path.getsize(out_path)/1e6:.1f} MB)")
-    key = ["AWA", "AWS", "TWA", "TWS", "TWD", "BSP", "HDG", "SOG", "COG", "Heel", "Lat"]
-    print("\ncoverage of the channels that matter, after cleaning:")
-    for c in key:
-        s = df[c]
-        print(f"  {c:<5s} {s.notna().sum():>7d}  {100*s.notna().mean():6.2f}%"
-              f"   range {s.min():8.2f} .. {s.max():7.2f}")
+    zero = r.Depth == 0
+    r["Depth"] = r.Depth.where(~zero)
+    report(f"zero depths            {int(zero.sum())} blanked")
+    return r.set_index("t")[[
+        "Lat", "Lon", "SOG", "COG", "HDG", "BSP", "AWA", "AWS", "TWA", "TWS", "TWD",
+        "Heel", "Trim", "Rudder", "SeaTemp", "Depth", "Baro", "Mk Lat", "Mk Lon",
+        "COG_mag", "HDG_mag", "TWD_mag", "HdgRepaired", "BspFlag", "TimeFixed"]]
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
+    if len(sys.argv) != 3:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    out = clean(load_raw(sys.argv[1]))
+    out.to_csv(sys.argv[2], compression={"method": "gzip", "compresslevel": 9, "mtime": 0}
+               if sys.argv[2].endswith(".gz") else None)
+    print(f"wrote {sys.argv[2]}: {len(out)} rows, {os.path.getsize(sys.argv[2])/1e6:.1f} MB")

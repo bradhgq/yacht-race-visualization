@@ -1,50 +1,94 @@
-import json, pathlib, re
-R = pathlib.Path("/home/user/yacht-race-visualization")
-S = pathlib.Path("/tmp/claude-0/-home-user-yacht-race-visualization/4d494e55-34c7-5f02-86a5-b3b79a8057df/scratchpad")
-plotly = (R/"starter/shell/vendor/plotly-basic-2.35.2.min.js").read_text()
-maxdata = (R/"races/alir2026/modules/maxdata.js").read_text()
-mods = {m: (R/f"races/alir2026/modules/{m}.js").read_text()
-        for m in ["maxtruth","maxwind","maxfcst","maxpolar","maxsails"]}
-qa = json.loads((S/"qa.json").read_text())
+#!/usr/bin/env python3
+"""Build the review page: what was wrong in Max's log, then the five dashboard charts.
 
-def note_of(src):
-    m = re.search(r"note:\s*((?:'(?:[^'\\]|\\.)*'\s*\+\s*)*'(?:[^'\\]|\\.)*')", src)
-    return m.group(1) if m else "''"
+    .venv/bin/python races/alir2026/scripts/build_review_artifact.py <out.html>
 
+The charts run from the real module files. The three data exhibits are computed
+here from the raw exports, so they show the faults as logged.
+"""
+import json
+import pathlib
+import sys
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from clean_expedition import EDT, FINISH, GUN, clean, load_raw, wrap
+
+R = pathlib.Path(__file__).resolve().parents[3]
+RACE = R / "races/alir2026"
+plotly = (R / "starter/shell/vendor/plotly-basic-2.35.2.min.js").read_text()
+maxdata = (RACE / "modules/maxdata.js").read_text()
+mods = {m: (RACE / f"modules/{m}.js").read_text()
+        for m in ["maxtruth", "maxwind", "maxfcst", "maxpolar", "maxsails"]}
+
+
+def exhibits():
+    raw = load_raw(str(RACE / "raw/max"))
+    yb = pd.read_csv(RACE / "raw/alir2026_tracks_clean.csv")
+    yb = yb[yb.boat_name == "Max"].copy()
+    yb["t"] = pd.to_datetime(yb.epoch, unit="s") - EDT
+    yb = yb.set_index("t").sort_index()
+
+    def separation(track):
+        e = track.dropna(subset=["Lat"])
+        e = e[~e.index.duplicated()][["Lat", "Lon"]]
+        q = yb[(yb.index >= GUN) & (yb.index <= FINISH)]
+        near = np.abs((e.index[e.index.get_indexer(q.index, method="nearest")] - q.index).total_seconds())
+        q = q[near <= 5]
+        z = e.reindex(e.index.union(q.index)).interpolate("time").reindex(q.index)
+        return 1852 * np.hypot((z.Lat - q.lat) * 60, (z.Lon - q.lon) * 60 * np.cos(np.radians(q.lat)))
+
+    logged = raw[~raw["tail"]].sort_values("t", kind="stable").set_index("t")
+    fixed = clean(raw.copy(), report=lambda *_: None)
+    before, after = separation(logged), separation(fixed)
+    win = slice("2026-07-23 17:00", "2026-07-24 07:00")
+    pts = lambda s: [{"t": t.strftime("%Y-%m-%d %H:%M:%S"), "m": round(float(v))} for t, v in s[win].items()]
+    w = raw[(raw.t >= "2026-07-25 07:03:40") & (raw.t <= "2026-07-25 07:03:52")].sort_values("t")
+    gps = pd.to_datetime(w["GPS time"], unit="D", origin="1899-12-30") - EDT
+    tail = [{"t": r.t.strftime("%H:%M:%S.%f")[:-3], "sog": None if pd.isna(r.SOG) else round(float(r.SOG), 1),
+             "gps": "" if pd.isna(g) else g.strftime("%a %d %b %H:%M:%S"), "real": not bool(r.tail_)}
+            for r, g in zip(w.rename(columns={"tail": "tail_"}).itertuples(), gps)]
+    race = logged[(logged.index >= GUN) & (logged.index <= FINISH)]
+    h = race.HDG.dropna()
+    dt = h.index.to_series().diff().dt.total_seconds()
+    step = wrap(h.diff())[(dt > 0) & (dt < 3)].abs()
+    n, _ = np.histogram(step.clip(0, 34), bins=34, range=(0, 34))
+    m = fixed.SOG > 3
+    crab = wrap(fixed.HDG_mag - fixed.COG_mag)
+    f = fixed.HdgRepaired == 1
+    return {"before": pts(before), "after": pts(after), "tail": tail,
+            "steps": [{"b": i, "n": int(k)} for i, k in enumerate(n)],
+            "crab": [round(float(x), 1) for x in (crab[~f & m].median(), wrap(crab[f & m] - 26).median(), crab[f & m].median())],
+            "rows": len(fixed), "repaired": int(f.sum()), "slow": int(fixed.TimeFixed.sum()),
+            "p95": [round(float(before.quantile(.95))), round(float(after.quantile(.95)))]}
+
+
+qa = exhibits()
 STATIONS = [
-    ("maxtruth","C29","Does the tracker tell the truth?",
-     "Validation first — every other chart spends this one's credibility.", None),
-    ("maxwind","C1 · C2","The wind she actually sailed in",
-     "The layer the tracker never had.",
-     "The y-axis wraps at north, so through the park the trace exits the top and reappears at the bottom. "
-     "The caption says so, but it still reads as two winds at once at first glance. The alternative is an "
-     "unwrapped axis that loses the compass labels. Design call, not correctness — yours."),
-    ("maxfcst","C7 · C8 · C9 · C10","What the navigator knew",
-     "The successor to the forecast report card, with no internet data in it.",
-     "The staleness line bottom-right is <b>blocked</b> until you confirm those five GRIBs are everything "
-     "that came aboard. If more were downloaded and not exported, the claim collapses."),
-    ("maxpolar","C14 · C15","Sailed to her numbers?",
-     "Scored at the angle she was actually sailing.", None),
-    ("maxsails","C15 · C16","Fast with a headsail, slow with a kite",
-     "The control that makes the finding defensible.",
-     "This is the chart most likely to land as a judgment on named crew. It compares against the "
-     "<b>crossover chart</b> — a fixed document — not against anyone's memory. Tell me if the "
-     "prescribed-vs-observed caveat in the caption is strong enough, or whether it needs to be on the plot itself."),
+    ("maxtruth", "C29", None), ("maxwind", "C1 · C2", None),
+    ("maxfcst", "C7 to C10", "Are these five forecast files all that were downloaded? If there were more, this chart is incomplete."),
+    ("maxpolar", "C14 · C15", "Where did the design speeds come from: the builder, Expedition, or tuning on the boat? The file does not say."),
+    ("maxsails", "C15 · C16", None),
 ]
 
 station_html = "\n".join(f"""
     <section class="station">
       <div class="rail"><span class="eyebrow">{eb}</span></div>
       <div class="body">
-        <h3>{title}</h3>
-        <p class="lede">{lede}</p>
+        <h3 id="title-{mid}"></h3>
         <div class="plate"><div id="plot-{mid}" class="plot"></div></div>
         <p class="shipnote" id="note-{mid}"></p>
-        {f'<aside class="ask"><span class="asklabel">Your call</span><p>{ask}</p></aside>' if ask else ''}
+        {f'<aside class="ask"><span class="asklabel">Question for you</span><p>{ask}</p></aside>' if ask else ''}
       </div>
-    </section>""" for mid, eb, title, lede, ask in STATIONS)
+    </section>""" for mid, eb, ask in STATIONS)
 
-HTML = f"""<title>Max — the instrument layer</title>
+HTML = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Max — the instrument layer</title>
+<meta name="claude:search" content="Review page for one yacht's instrument log from the 2026 Around Long Island Regatta. Shows three faults found in the log and how they were fixed, then five interactive charts: tracker check, wind, forecasts, boat speed by wind angle, and boat speed by recommended sail.">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
 :root{{
   --water:#EEF4F6; --paper:#FBFCFB; --card:#FFFFFF; --ink:#17293A; --ink2:#4C6274;
@@ -110,112 +154,77 @@ code{{font-family:var(--mono);font-size:12.5px;background:var(--inset);padding:1
 @media (max-width:720px){{ .station{{grid-template-columns:1fr;gap:10px}} .rail{{padding-top:0}} }}
 @media (prefers-reduced-motion:reduce){{ *{{animation:none!important;transition:none!important}} }}
 :focus-visible{{outline:2px solid var(--magenta);outline-offset:2px}}
-</style>
-
+</style></head><body>
 <div class="wrap">
   <header class="masthead">
-    <span class="eyebrow">ALIR 2026 · Max · Pogo 50 · USA75050 · private cut</span>
+    <span class="eyebrow">ALIR 2026 · Max · Pogo 50 · private</span>
     <h1>The instrument layer</h1>
-    <p class="sub">Five charts built from Max's own 1 Hz record, rendering here exactly as they do in the
-      dashboard — same module code, same engine, same tokens. Before them, the two cleaning decisions that
-      changed what the data says. Reviewing this means two things: are the charts right, and did I throw
-      away the right rows.</p>
+    <p class="sub">What was wrong in Max’s instrument log, then the five dashboard charts built from it.
+      Corrected on 29 December 2026. An earlier version of this page described a “second boat” running through
+      the whole log and called 6,664 rows false. That was wrong: 230 were.</p>
     <div class="facts">
-      <div class="fact"><b>192,001</b><span>rows exported</span></div>
-      <div class="fact"><b>156,237</b><span>rows after cleaning</span></div>
-      <div class="fact"><b>46.04 h</b><span>race window</span></div>
-      <div class="fact"><b>99.99%</b><span>wind coverage</span></div>
-      <div class="fact"><b>4 m 24 s</b><span>longest outage</span></div>
+      <div class="fact"><b>{qa['rows']:,}</b><span>rows kept</span></div>
+      <div class="fact"><b>{qa['slow']:,}</b><span>rows re-timed</span></div>
+      <div class="fact"><b>{qa['repaired']:,}</b><span>headings repaired</span></div>
+      <div class="fact"><b>1,981</b><span>rows removed</span></div>
+      <div class="fact"><b>4 m 23 s</b><span>longest gap</span></div>
     </div>
   </header>
 
-  <div class="part"><span class="eyebrow">Part one</span><h2>What I threw away, and why it mattered</h2>
-    <p>Both of these changed a finding I had already written down. That is the reason they lead.</p>
-  </div>
+  <div class="part"><h2>Three faults in the log</h2></div>
 
   <section class="station">
-    <div class="rail"><span class="eyebrow">QA 1</span></div>
+    <div class="rail"><span class="eyebrow">Clock</span></div>
     <div class="body">
-      <h3>There are two boats in this file</h3>
-      <p class="lede">Twelve seconds on Saturday morning, every row plotted.</p>
-      <div class="plate"><div id="plot-ghost" class="plot" style="height:320px"></div></div>
-      <p class="shipnote">The log alternates, row by row, between two completely different boats. One is
-        making <b>6.5 kt on 274°</b> with a position fix and the Glen Cove waypoint loaded. The other is
-        making <b>0.2 kt on 343°</b>, carries <b>no position at all</b>, and still has Montauk as its
-        active waypoint — a mark passed thirty-six hours earlier. It runs the whole race, 4.09% of rows,
-        300–600 in every three-hour block, and it explains all 164 duplicate timestamps.</p>
-      <div class="verdict">
-        <span class="chip cut">6,664 rows cut</span>
-        <span class="chip">identified by: no position fix, ever</span>
-        <span class="chip kept">wind &amp; speed medians unchanged</span>
-      </div>
-      <aside class="ask"><span class="asklabel">What it cost</span>
-        <p>Left in, the ghost's stale waypoint alternating with the real one turns <b>17 real waypoint
-        changes into 414</b> — and I had already written that up as a navigator cycling routes at dawn.
-        It never happened. The corrected version is better: one waypoint held 25 h 55 m down the south
-        shore, then ten changes in 31 minutes at dawn Saturday, then a decision held 3 h 45.</p></aside>
+      <h3>For eight hours the log’s clock ran two minutes slow</h3>
+      <div class="plate"><div id="plot-clock" class="plot" style="height:340px"></div></div>
+      <p class="shipnote">Each dot is one tracker fix: how far it sits from where Max’s log put her at that
+        time. After a drop-out on Thursday at 20:13, the log came back <b>126.7 seconds behind</b> and stayed
+        there until Friday 04:01, so the log and the tracker disagreed by up to 560 m. The log’s own GPS clock
+        shows the same offset. Moving those {qa['slow']:,} rows brings 95% of fixes within {qa['p95'][1]} m
+        (it was {qa['p95'][0]} m).</p>
     </div>
   </section>
 
   <section class="station">
-    <div class="rail"><span class="eyebrow">QA 2</span></div>
+    <div class="rail"><span class="eyebrow">Date</span></div>
     <div class="body">
-      <h3>The heading flicker you warned me about</h3>
-      <p class="lede">You said ~26°. It is 25.7°, on 7.17% of samples, all race.</p>
+      <h3>Four minutes of Sunday, stamped as Saturday</h3>
+      <div class="plate"><div id="plot-tail" class="plot" style="height:320px"></div></div>
+      <p class="shipnote">The last 230 rows of Saturday’s file are stamped 07:03 to 07:07 that morning, in among
+        the real ones. Their GPS clock reads <b>Sunday 26 July, 10:52</b>, with the boat barely moving. They
+        carry an old waypoint, which made 17 real waypoint changes look like more than 400. Removed.</p>
+    </div>
+  </section>
+
+  <section class="station">
+    <div class="rail"><span class="eyebrow">Compass</span></div>
+    <div class="body">
+      <h3>The compass kept dropping 26 degrees</h3>
       <div class="plate"><div id="plot-flick" class="plot" style="height:340px"></div></div>
-      <p class="shipnote">Steering produces the cluster under 2°. The second population sits at
-        <b>24–28°</b> with almost nothing between 10° and 22° — and no helmsman produces 26° in one second
-        while producing nothing at 15°. It is one-sided: 5.76% of samples within 3° of <b>−26</b>, only
-        0.03% near +26. COG does not move with it, so the boat is not turning.</p>
+      <p class="shipnote">How much the heading changed from one second to the next. Normal steering is the group on
+        the left. The group at 24 to 28° is the fault: the reading drops, usually for about two seconds, and
+        comes back. It affects <b>{100*qa['repaired']/qa['rows']:.1f}%</b> of readings, and GPS course does not
+        change with it. Repairing it also repaired wind direction, which is worked out from heading. Wind
+        <b>angle</b> does not use the compass, so the boat-speed charts were not affected.</p>
       <div class="scroller"><table>
-        <tr><th>the decisive tell</th><th>HDG − COG</th><th>reading</th></tr>
-        <tr><td>normal samples</td><td>+{qa['crab']['normalBefore']}°</td><td>her true crab angle</td></tr>
-        <tr><td>during a flicker</td><td>{qa['crab']['flickBefore']}°</td><td>impossible — she has not slewed 25°</td></tr>
-        <tr><td>after repair</td><td>+{qa['crab']['afterAll']}°</td><td>crab restored; this is what a correct fix looks like</td></tr>
+        <tr><th>Readings</th><th>Heading minus course</th></tr>
+        <tr><td>Normal</td><td>{qa['crab'][0]:+.1f}°</td></tr>
+        <tr><td>During the fault</td><td>{qa['crab'][1]:+.1f}°</td></tr>
+        <tr><td>After repair</td><td>{qa['crab'][2]:+.1f}°</td></tr>
       </table></div>
-      <div class="verdict">
-        <span class="chip kept">residual {qa['residStat']['beforePct']}% → {qa['residStat']['afterPct']}%</span>
-        <span class="chip">+{qa['residStat']['offset']}° applied to flagged samples</span>
-        <span class="chip kept">TWA immune — polar work unaffected</span>
-      </div>
-      <aside class="ask"><span class="asklabel">What it cost</span>
-        <p>TWD is heading-referenced, so it inherited the fault and is recomputed from the repaired
-        heading. <b>TWA is immune</b> — it comes from the masthead and boat speed with no heading input —
-        so the polar report card, point of sail, the sail crossover and maneuver detection all needed no
-        revision. What it did break: my dawn-park figure of "2,216° of rotation". That was mis-scaled,
-        flicker-contaminated, <i>and</i> built on a metric that changes with sample rate. Withdrawn. The
-        chart below now leads with the range, which is stable.</p></aside>
+      <p class="shipnote">Separately, Expedition logged all directions as <b>magnetic</b>, about 13° higher than
+        true. They are now converted to true, which matters when comparing with forecasts and tide tables.</p>
     </div>
   </section>
 
-  <div class="part"><span class="eyebrow">Part two</span><h2>The five charts</h2>
-    <p>Live and interactive — hover any mark. These are the real modules on the real engine, so what you
-      see is what ships. The captions are the shipped captions.</p>
+  <div class="part"><h2>The five charts</h2>
+    <p>These run from the dashboard’s own chart files, with the captions it uses.</p>
   </div>
 {station_html}
 
-  <div class="part"><span class="eyebrow">Part three</span><h2>Still open</h2></div>
-  <ul class="open">
-    <li><b>Are those five GRIBs everything that came aboard?</b> The "88% of the race on Thursday-evening
-      data" line is the strongest claim in the set and it collapses if more were downloaded and not
-      exported. Cheapest question here, biggest consequence.</li>
-    <li><b>The word VMG.</b> Invariant I18 makes the harness reject it, because tracker data carries no
-      wind. Max's log does, so VMG is now computable for exactly one boat. That needs your ruling and an
-      explicit amendment before it appears anywhere — I have not used it.</li>
-    <li><b>Polar and crossover provenance.</b> Both files are unattributed. "22.9% off target" is only as
-      good as the VPP it is measured against — builder's published curve, an Expedition-generated table,
-      or tuned from sailing her?</li>
-    <li><b>Section placement.</b> I put the instrument layer after the existing forecast card, so the page
-      runs from internet-data forecasting to onboard-data forecasting. Move it earlier if the crew cut
-      should lead with it.</li>
-  </ul>
-
   <footer>
-    <p>Branch <code>claude/max-boat-data-explore-atu4mi</code>. Rebuild with
-      <code>.venv/bin/python starter/build_race.py races/alir2026</code> and serve
-      <code>races/alir2026/dist</code>. Chain green, harness 12/12 under both timezones, snapshot compare
-      IDENTICAL — this layer rides embedded evidence constants, so the pinned payload never moved.
-      Chart plates stay light in both page themes on purpose: the light plate is what ships.</p>
+    <p>Built by <code>build_review_artifact.py</code> from <code>races/alir2026/raw/max/</code>.</p>
   </footer>
 </div>
 
@@ -243,55 +252,49 @@ const CTX={{h:{{BASE,GAX,AXFONT,narrow}},cfg:{{time:{{tzLabel:'EDT'}}}}}};
 <script>{mods['maxpolar']}</script>
 <script>{mods['maxsails']}</script>
 <script>
-/* ---- the two data-quality charts, built here (review-only, not shipped) ---- */
-function ghostChart(){{
-  const g=QA.ghost, real=g.filter(d=>d.real), gh=g.filter(d=>!d.real);
-  const idx=new Map(g.map((d,i)=>[d,i]));
-  const mk=(rows,name,col,sym)=>({{type:'scatter',mode:'markers+lines',name,
-    x:rows.map(d=>idx.get(d)),y:rows.map(d=>d.sog),
-    marker:{{size:9,color:col,symbol:sym,line:{{color:'#FDFEFD',width:2}}}},
-    line:{{color:col,width:1.4,dash:sym==='x'?'dot':'solid'}},
-    customdata:rows.map(d=>[d.hdg,d.t]),
-    hovertemplate:'%{{customdata[1]}}<br>SOG %{{y}} kt<br>heading %{{customdata[0]}}°<extra>'+name+'</extra>'}});
-  Plotly.newPlot('plot-ghost',
-    [mk(real,'the real boat','#2D5FA8','circle'),mk(gh,'the ghost stream','#B25B12','x')],
-    {{...BASE(),height:320,autosize:false,
-     margin:{{...BASE().margin,t:24,b:72}},   // room for the angled tick labels
-     annotations:[{{xref:'paper',yref:'paper',x:0.01,y:0.52,xanchor:'left',showarrow:false,
-       text:'every other row is a different boat',font:{{size:10,color:'#4C6274',family:MONO}}}}],
-     xaxis:{{...GAX,tickmode:'array',tickvals:g.map((d,i)=>i).filter(i=>i%4===0),
-       ticktext:g.filter((d,i)=>i%4===0).map(d=>d.t.slice(0,8)),
-       tickangle:-45,tickfont:{{...AXFONT,size:8.5}},
-       title:{{text:'consecutive rows as logged · 2026-07-25 Saturday morning',font:AXFONT}}}},
+/* ---- the three data exhibits (this page only) ---- */
+const LEG={{orientation:'h',x:0,y:1.04,yanchor:'bottom',font:{{size:10,family:MONO}}}};
+const W=id=>document.getElementById(id).clientWidth;
+function clockChart(){{
+  const mk=(rows,name,col)=>({{type:'scatter',mode:'markers',name,x:rows.map(d=>d.t),y:rows.map(d=>d.m),
+    marker:{{size:6.5,color:col,line:{{color:'#FDFEFD',width:1}}}},hovertemplate:'%{{x}}<br>%{{y}} m apart<extra>'+name+'</extra>'}});
+  Plotly.newPlot('plot-clock',[mk(QA.before,'as logged','#B25B12'),mk(QA.after,'clock corrected','#2D5FA8')],
+    {{...BASE(),width:W('plot-clock'),height:340,autosize:false,margin:{{...BASE().margin,t:24,b:52}},
+     xaxis:{{...GAX,type:'date',title:{{text:'Time of the tracker fix (EDT)',font:AXFONT}}}},
+     yaxis:{{...GAX,rangemode:'tozero',title:{{text:'Log vs tracker (metres)',font:AXFONT}}}},
+     showlegend:true,legend:LEG}},PLOTCFG);
+}}
+function tailChart(){{
+  const g=QA.tail.map((d,i)=>({{...d,i}})).filter(d=>d.sog!=null);
+  const mk=(rows,name,col,sym)=>({{type:'scatter',mode:'markers',name,x:rows.map(d=>d.i),y:rows.map(d=>d.sog),
+    marker:{{size:10,color:col,symbol:sym}},customdata:rows.map(d=>[d.t,d.gps]),
+    hovertemplate:'stamped %{{customdata[0]}}<br>GPS clock %{{customdata[1]}}<br>%{{y}} kt<extra></extra>'}});
+  Plotly.newPlot('plot-tail',[mk(g.filter(d=>d.real),'Saturday, under way','#2D5FA8','circle'),
+      mk(g.filter(d=>!d.real),'Sunday, at rest','#B25B12','x')],
+    {{...BASE(),width:W('plot-tail'),height:320,autosize:false,margin:{{...BASE().margin,t:24}},
+     xaxis:{{...GAX,showticklabels:false,title:{{text:'12 seconds of rows, in stamped order',font:AXFONT}}}},
      yaxis:{{...GAX,range:[-0.4,8],title:{{text:'Speed over ground (kt)',font:AXFONT}}}},
-     showlegend:true,legend:{{orientation:'h',x:0,y:1.04,yanchor:'bottom',font:{{size:10,family:MONO}}}}}},
-    PLOTCFG);
+     showlegend:true,legend:LEG}},PLOTCFG);
 }}
 function flickChart(){{
   const s=QA.steps;
   Plotly.newPlot('plot-flick',
     [{{type:'bar',x:s.map(d=>d.b+0.5),y:s.map(d=>d.n),width:0.85,
       marker:{{color:s.map(d=>d.b>=22&&d.b<30?'#B25B12':'#41505E'),line:{{color:'#FDFEFD',width:1}}}},
-      hovertemplate:'%{{x:.0f}}–%{{x:.0f}}° step<br>%{{y}} samples<extra></extra>'}}],
-    {{...BASE(),height:340,autosize:false,margin:{{...BASE().margin,t:24}},bargap:0.06,
-     shapes:[{{type:'rect',xref:'x',yref:'paper',x0:10,x1:22,y0:0,y1:1,
-       fillcolor:'#17293A',opacity:0.05,line:{{width:0}},layer:'below'}}],
+      customdata:s.map(d=>d.b+'–'+(d.b+1)),hovertemplate:'%{{customdata}}°<br>%{{y}} times<extra></extra>'}}],
+    {{...BASE(),width:W('plot-flick'),height:340,autosize:false,margin:{{...BASE().margin,t:24}},
      annotations:[
-      {{xref:'x',yref:'paper',x:16,y:0.5,showarrow:false,textangle:-90,
-        text:'no helmsman steers here',font:{{size:9.5,color:'#4C6274',family:MONO}}}},
       {{xref:'x',yref:'paper',x:26,y:0.97,yanchor:'top',showarrow:false,
         text:'the fault',font:{{size:10,color:'#B25B12',family:MONO}}}},
-      {{xref:'x',yref:'paper',x:2,y:0.97,yanchor:'top',xanchor:'left',showarrow:false,
-        text:'ordinary steering',font:{{size:10,color:'#41505E',family:MONO}}}}],
+      {{xref:'x',yref:'paper',x:4,y:0.97,yanchor:'top',xanchor:'left',showarrow:false,
+        text:'normal steering',font:{{size:10,color:'#41505E',family:MONO}}}}],
      xaxis:{{...GAX,range:[0,34],dtick:4,title:{{text:'Heading change in one second (°)',font:AXFONT}}}},
-     yaxis:{{...GAX,type:'log',dtick:1,title:{{text:'Samples (log)',font:AXFONT}}}},
-     showlegend:false}},
-    PLOTCFG);
+     yaxis:{{...GAX,type:'log',dtick:1,title:{{text:'Times it happened (log scale)',font:AXFONT}}}},
+     showlegend:false}},PLOTCFG);
 }}
 /* ---- render the shipped modules ---- */
-const NOTES={json.dumps({m: None for m in mods})};
 function draw(){{
-  ghostChart(); flickChart();
+  clockChart(); tailChart(); flickChart();
   for(const id of Object.keys(REG)){{
     const m=REG[id], out=m.build(CTX), el=document.getElementById('plot-'+id);
     /* Modules own their geometry (I15): the module declares section.height and
@@ -300,7 +303,8 @@ function draw(){{
        bug that put captions on top of charts. */
     el.style.height=m.section.height;
     Plotly.newPlot('plot-'+id,out.traces,
-      {{...out.layout,height:el.clientHeight,autosize:false}},PLOTCFG);
+      {{...out.layout,width:el.clientWidth,height:el.clientHeight,autosize:false}},PLOTCFG);
+    document.getElementById('title-'+id).textContent=m.section.title;
     const n=document.getElementById('note-'+id);
     if(n) n.innerHTML=m.section.note;
   }}
@@ -308,7 +312,8 @@ function draw(){{
 draw();
 let t; addEventListener('resize',()=>{{clearTimeout(t);t=setTimeout(draw,220);}});
 </script>
+</body></html>
 """
-out = S/"max-review.html"
+out = pathlib.Path(sys.argv[1])
 out.write_text(HTML)
-print("wrote", out, round(len(HTML)/1e6,2), "MB")
+print("wrote", out, round(len(HTML) / 1e6, 2), "MB", {k: v for k, v in qa.items() if not isinstance(v, list) or len(v) < 5})

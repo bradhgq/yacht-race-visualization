@@ -9,25 +9,27 @@ const BLUE = '#2D5FA8', ORANGE = '#B25B12', PURPLE = '#7A3E9D', SLATE = '#41505E
 const RAMP = [[0, '#DCE9F5'], [0.25, '#A9C8E6'], [0.5, '#6E9FD0'], [0.75, '#3D74B4'], [1, '#1B4A85']];
 const RAMP5 = ['#B9D2EA', '#8FB6DC', '#5E92C6', '#3568A8', '#1B4A85'];
 
-function phaseShapes(labeled) {
+function phaseShapes(labeled, top) {
   const sh = INS.phases.map((p, i) => ({
     type: 'rect', xref: 'x', yref: 'paper', x0: p.a, x1: p.b, y0: 0, y1: 1,
     fillcolor: i % 2 ? '#17293A' : '#5E7B94', opacity: i % 2 ? 0.045 : 0.028,
     line: { width: 0 }, layer: 'below',
   }));
   const ann = labeled ? INS.phases.map(p => ({
-    xref: 'x', yref: 'paper', x: p.a, xanchor: 'left', y: 0.03, yanchor: 'bottom',
+    xref: 'x', yref: 'paper', x: p.a, xanchor: 'left', y: top ? 0.98 : 0.03, yanchor: top ? 'top' : 'bottom',
     showarrow: false, textangle: -90, text: p.l,
-    font: { size: 8, color: '#8B98A5', family: MONO },
+    font: { size: 8, color: '#6B7A88', family: MONO },
   })) : [];
   return { sh, ann };
 }
 const tX = title => ({ ...GAX, type: 'date', title: { text: title || 'Time (EDT)', font: AXFONT } });
-const line = (rows, key, name, color, extra) => ({
+/* `line` is pulled out of extra on purpose: spreading it whole used to replace
+   the line object and drop the colour, so charts fell back to Plotly's own. */
+const line = (rows, key, name, color, { line: ln, ...extra } = {}) => ({
   type: 'scatter', mode: 'lines', name,
   x: rows.map(r => r.t), y: rows.map(r => r[key]),
-  line: { color, width: 1.8, ...(extra && extra.line) }, connectgaps: false,
-  hovertemplate: '%{x}<br>' + name + ' %{y}<extra></extra>', ...(extra || {}),
+  line: { color, width: 1.8, ...ln }, connectgaps: false,
+  hovertemplate: '%{x}<br>' + name + ' %{y}<extra></extra>', ...extra,
 });
 
 const CHARTS = {};
@@ -110,10 +112,10 @@ CHARTS.c4 = () => {
 
 /* ── C5 · sea temperature ── */
 CHARTS.c5 = () => {
-  const { sh, ann } = phaseShapes(true);
+  const { sh, ann } = phaseShapes(true, true);
   return { traces: [line(INS.c5, 'v', 'sea temp', SLATE, { line: { width: 1.8 } })],
     layout: { ...BASE(), margin: { ...BASE().margin, t: 16 }, shapes: sh, annotations: ann,
-      xaxis: tX(), yaxis: { ...GAX, title: { text: 'Sea temperature (°C)', font: AXFONT } },
+      xaxis: tX(), yaxis: { ...GAX, range: [17.8, 27], title: { text: 'Sea temperature (°C)', font: AXFONT } },
       showlegend: false }, height: 330 };
 };
 
@@ -133,21 +135,23 @@ CHARTS.c7 = () => {
   const rows = order.map(o => M.find(m => m.model === o)).filter(Boolean);
   const lbl = { GFS: 'GFS', HRRRX: 'HRRR-X', ECMWF: 'ECMWF' };
   return { traces: [
-    { type: 'bar', name: 'bias (kt)', x: rows.map(r => lbl[r.model]), y: rows.map(r => r.bias),
+    { type: 'bar', showlegend: false, x: rows.map(r => lbl[r.model]), y: rows.map(r => r.bias),
       marker: { color: rows.map(r => MODELCOL(r.model)), line: { color: '#FDFEFD', width: 2 } },
       text: rows.map(r => r.bias.toFixed(1)), textposition: 'outside', cliponaxis: false,
       textfont: { size: 10, family: MONO, color: '#4C6274' },
-      hovertemplate: '%{x} bias %{y:.2f} kt<extra></extra>' },
-    { type: 'bar', name: 'abs error (kt)', x: rows.map(r => lbl[r.model]), y: rows.map(r => r.mae),
+      hovertemplate: '%{x}: %{y:+.1f} kt on average<extra></extra>' },
+    { type: 'bar', showlegend: false, x: rows.map(r => lbl[r.model]), y: rows.map(r => r.mae),
       marker: { color: rows.map(r => MODELCOL(r.model)), opacity: 0.45, line: { color: '#FDFEFD', width: 2 } },
       text: rows.map(r => r.mae.toFixed(1)), textposition: 'outside', cliponaxis: false,
       textfont: { size: 10, family: MONO, color: '#4C6274' },
       customdata: rows.map(r => [r.dmae, r.n]),
-      hovertemplate: '%{x} MAE %{y:.2f} kt<br>direction MAE %{customdata[0]}°<br>n=%{customdata[1]}<extra></extra>' },
+      hovertemplate: '%{x}: typically off by %{y:.1f} kt<br>and %{customdata[0]}° in direction<br>%{customdata[1]} hours compared<extra></extra>' },
+    ...[['average miss', 1], ['typical size of a miss', 0.45]].map(([name, opacity]) => ({ type: 'scatter', mode: 'markers', name,
+      x: [null], y: [null], marker: { size: 10, symbol: 'square', color: SLATE, opacity } })),
   ], layout: { ...BASE(), barmode: 'group', bargap: 0.4, margin: { ...BASE().margin, t: 24 },
     shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 0, y1: 0, line: { color: '#51677A', width: 1.1 } }],
     xaxis: { ...GAX, type: 'category' },
-    yaxis: { ...GAX, zeroline: false, title: { text: 'kt vs measured (TWS ≥ 6)', font: AXFONT } },
+    yaxis: { ...GAX, zeroline: false, range: [-3.1, 3.2], title: { text: 'Forecast minus measured (kt)', font: AXFONT } },
     showlegend: true, legend: { orientation: 'h', x: 0, y: 1.04, yanchor: 'bottom', font: { size: 10, family: MONO } } },
     height: 330 };
 };
@@ -167,13 +171,13 @@ CHARTS.c8 = () => {
   ], layout: { ...BASE(), margin: { ...BASE().margin, t: 24 },
     shapes: [{ type: 'rect', xref: 'x', yref: 'paper', x0: park.a, x1: park.b, y0: 0, y1: 1,
       fillcolor: '#17293A', opacity: 0.05, line: { width: 0 }, layer: 'below' }],
-    annotations: [{ xref: 'x', yref: 'paper', x: park.a, xanchor: 'left', y: 0.04, yanchor: 'bottom',
+    annotations: [{ xref: 'x', yref: 'paper', x: park.a, xanchor: 'left', y: 0.97, yanchor: 'top',
       showarrow: false, textangle: -90, text: 'THE DAWN PARK', font: { size: 8.5, color: '#41505E', family: MONO } }],
     xaxis: tX(), yaxis: { ...GAX, rangemode: 'tozero', title: { text: 'Wind speed (kt)', font: AXFONT } },
     showlegend: true, legend: { orientation: 'h', x: 0, y: 1.04, yanchor: 'bottom', font: { size: 10, family: MONO } } } };
 };
 
-/* ── C9 · the 162° miss — two arrows ── */
+/* ── C9 · the 150° miss — two arrows ── */
 CHARTS.c9 = () => {
   const c = INS.c9, S = 12.1;
   const vec = (spd, dir) => {   // direction FROM -> arrow points TO (downwind)
@@ -192,12 +196,12 @@ CHARTS.c9 = () => {
         arrowhead: 3, arrowsize: 1.4, arrowwidth: 2.6, arrowcolor: HERO, text: '' },
       { x: f.x * 0.9, y: f.y * 0.9, ax: 0, ay: 0, axref: 'x', ayref: 'y', showarrow: true,
         arrowhead: 3, arrowsize: 1.2, arrowwidth: 2, arrowcolor: ORANGE, text: '' },
-      { x: o.x, y: o.y, xanchor: 'left', showarrow: false, text: ` measured: ${c.o} kt from ${c.od}°`,
+      { x: o.x + 0.9, y: o.y, xanchor: 'left', showarrow: false, text: ` measured<br> ${c.o} kt from ${String(c.od).padStart(3, '0')}°`, align: 'left',
         font: { size: 10, color: HERO, family: MONO } },
       { x: f.x + 0.4, y: f.y - 1.3, xanchor: 'left', yanchor: 'top', showarrow: false,
-        text: `forecast: ${c.f} kt from ${c.fd}°`, font: { size: 10, color: ORANGE, family: MONO } },
+        text: `forecast<br>${c.f} kt from ${c.fd}°`, align: 'left', font: { size: 10, color: ORANGE, family: MONO } },
       { xref: 'paper', yref: 'paper', x: 0.02, y: 0.98, xanchor: 'left', yanchor: 'top', showarrow: false,
-        align: 'left', text: `05:00 Saturday · the last ECMWF aboard<br>162° apart, 5× the strength`,
+        align: 'left', text: `05:00 Saturday, ECMWF vs Max<br>${Math.round(Math.abs((c.fd - c.od + 540) % 360 - 180))}° apart, directions true`,
         font: { size: 10, color: '#4C6274', family: MONO } }],
     xaxis: { visible: false, range: [-S - 2, S + 2] },
     yaxis: { visible: false, range: [-S - 1.5, S + 1.5], scaleanchor: 'x', scaleratio: 1 },
@@ -220,7 +224,7 @@ CHARTS.c10 = () => ({
   layout: { ...BASE(), margin: { ...BASE().margin, t: 24 },
     annotations: [{ xref: 'paper', yref: 'paper', x: 0.02, y: 0.95, xanchor: 'left', yanchor: 'top',
       showarrow: false, align: 'left',
-      text: 'BLOCKED — [fact] only if these five files are the complete set.<br>Nothing downloaded after 19:12 Thursday: 41 h raced on ageing data.',
+      text: 'True only if these five files are all there were.<br>Not confirmed yet.',
       font: { size: 9.5, color: '#A33B3B', family: MONO } }],
     xaxis: tX(), yaxis: { ...GAX, rangemode: 'tozero', title: { text: 'Forecast age (hours)', font: AXFONT } },
     showlegend: false } });
@@ -236,7 +240,7 @@ CHARTS.c11 = () => {
     hovertemplate: '+%{x} h after download<br>|error| %{y} kt<extra>' + m + '</extra>' })),
   layout: { ...BASE(), margin: { ...BASE().margin, t: 24 },
     annotations: [{ xref: 'paper', yref: 'paper', x: 0.98, y: 0.95, xanchor: 'right', yanchor: 'top',
-      showarrow: false, text: 'no fit line on purpose: n is too thin<br>to separate decay from weather',
+      showarrow: false, text: 'no trend line on purpose: too few points<br>to separate age from weather',
       font: { size: 9.5, color: '#4C6274', family: MONO }, align: 'right' }],
     xaxis: { ...GAX, rangemode: 'tozero', title: { text: 'Hours after download', font: AXFONT } },
     yaxis: { ...GAX, rangemode: 'tozero', title: { text: '|wind speed error| (kt)', font: AXFONT } },
@@ -279,13 +283,12 @@ CHARTS.c13 = () => {
       hovertemplate: `Max 06:00 Fri — measured ${b.tws} kt from ${b.twd}°<extra></extra>`, showlegend: false },
   ], layout: { ...BASE(), margin: { ...BASE().margin, t: 26 },
     annotations: [{ x: b.lon, y: b.lat, ax: -60, ay: 30, showarrow: true, arrowwidth: 1, arrowcolor: HERO,
-      text: `Max measured ${b.tws} kt — the model painted ${b.field} here`,
+      text: `measured ${b.tws} kt,<br>forecast ${b.field}`,
       font: { size: 9.5, color: HERO, family: MONO } },
-      { xref: 'paper', yref: 'paper', x: 0.99, y: 0.02, xanchor: 'right', showarrow: false,
-        text: 'HRRR-X valid 06:00 EDT Fri · 0.05° shown', font: { size: 9, color: '#4C6274', family: MONO } }],
-    xaxis: { ...GAX, title: { text: 'Longitude', font: AXFONT } },
-    yaxis: { ...GAX, scaleanchor: 'x', scaleratio: 1.33, title: { text: 'Latitude', font: AXFONT } },
-    showlegend: false }, height: 470 };
+    ],
+    xaxis: { ...GAX, constrain: 'domain', title: { text: 'Longitude', font: AXFONT } },
+    yaxis: { ...GAX, constrain: 'domain', scaleanchor: 'x', scaleratio: 1.33, title: { text: 'Latitude', font: AXFONT } },
+    showlegend: false }, height: narrow() ? 330 : 470 };
 };
 
 /* ── C14 · the wind-band ladder ── */
@@ -299,8 +302,8 @@ CHARTS.c14 = () => {
     hovertemplate: 'TWS %{x} kt<br>%{y}% of target<br>%{customdata[0]} h · %{customdata[1]} vs %{customdata[2]} kt<extra></extra>' }],
   layout: { ...BASE(), bargap: 0.42, margin: { ...BASE().margin, t: 26 },
     annotations: [{ x: 0.5, xref: 'x', yref: 'paper', y: 0.99, yanchor: 'top', showarrow: false,
-      text: 'fenced: a VPP in drifting air<br>judges the polar, not the crew',
-      font: { size: 9, color: '#8B98A5', family: MONO } }],
+      text: 'very light air: the<br>targets are optimistic',
+      font: { size: 9, color: '#4C6274', family: MONO } }],
     xaxis: { ...GAX, type: 'category', title: { text: 'True wind speed (kt)', font: AXFONT } },
     yaxis: { ...GAX, range: [0, 104], ticksuffix: '%', title: { text: 'Median % of VPP target', font: AXFONT } },
     showlegend: false }, height: 360 };
@@ -370,9 +373,9 @@ CHARTS.c19 = () => {
 CHARTS.c20 = () => {
   const last = INS.c20[INS.c20.length - 1];
   return { traces: [
-    line(INS.c20, 'dtw', 'through the water (k·BSP)', BLUE, { line: { width: 2 } }),
-    line(INS.c20, 'dog', 'over the ground (SOG)', PURPLE, { line: { width: 2, dash: 'dash' } }),
-    line(INS.c20, 'made', 'course made good (payload)', SLATE, { line: { width: 2 } }),
+    line(INS.c20, 'dtw', 'through the water', BLUE, { line: { width: 2 } }),
+    line(INS.c20, 'dog', 'over the ground', PURPLE, { line: { width: 2, dash: 'dash' } }),
+    line(INS.c20, 'made', 'progress along the course', SLATE, { line: { width: 2 } }),
   ], layout: { ...BASE(), margin: { ...BASE().margin, t: 24 },
     annotations: [{ x: last.t, y: last.dtw, xanchor: 'right', yanchor: 'bottom', showarrow: false,
       text: `${last.dtw} / ${last.dog} / ${last.made} nm`, font: { size: 9.5, color: '#4C6274', family: MONO } }],
@@ -380,31 +383,36 @@ CHARTS.c20 = () => {
     showlegend: true, legend: { orientation: 'h', x: 0, y: 1.04, yanchor: 'bottom', font: { size: 10, family: MONO } } } };
 };
 
-/* ── C21 · the Gut, measured vs predicted ── */
-CHARTS.c21 = () => ({
-  traces: [
-    { type: 'scatter', mode: 'lines', name: 'CO-OPS LIS1012 predicted',
-      x: INS.c21.pred.map(p => p.t), y: INS.c21.pred.map(p => p.v),
-      line: { color: SLATE, width: 1.6, dash: 'dash' },
+/* ── C21 · the Gut, measured vs predicted ──
+   The table is for the gate itself, so only points within 1.5 nm of it are a
+   fair comparison; the rest of her passage is drawn faint for context. */
+CHARTS.c21 = () => {
+  const M = INS.c21.meas, near = M.filter(p => p.nm <= 1.5);
+  const P = INS.c21.pred.filter(p => p.t >= '2026-07-24 18:00' && p.t <= '2026-07-24 23:30');
+  return { traces: [
+    { type: 'scatter', mode: 'lines', name: 'predicted at the gate (NOAA LIS1012)',
+      x: P.map(p => p.t), y: P.map(p => p.v), line: { color: SLATE, width: 1.6, dash: 'dash' },
       hovertemplate: '%{x}<br>predicted %{y:+.2f} kt<extra></extra>' },
-    { type: 'scatter', mode: 'lines+markers', name: 'measured aboard Max',
-      x: INS.c21.meas.map(p => p.t), y: INS.c21.meas.map(p => p.v),
-      line: { color: HERO, width: 2.2 }, marker: { size: 6, color: HERO },
-      hovertemplate: '%{x}<br>measured %{y:+.2f} kt<extra></extra>' },
+    { type: 'scatter', mode: 'lines+markers', name: 'Max, away from the gate',
+      x: M.map(p => p.t), y: M.map(p => p.v), customdata: M.map(p => p.nm),
+      line: { color: '#E3B3CD', width: 1.4 }, marker: { size: 5, color: '#E3B3CD' },
+      hovertemplate: '%{x}<br>measured %{y:+.2f} kt<br>%{customdata} nm from the gate<extra></extra>' },
+    { type: 'scatter', mode: 'lines+markers', name: 'Max, within 1.5 nm of the gate',
+      x: near.map(p => p.t), y: near.map(p => p.v), customdata: near.map(p => [p.nm, p.p]),
+      line: { color: HERO, width: 2.6 }, marker: { size: 8, color: HERO, line: { color: '#FDFEFD', width: 1.5 } },
+      hovertemplate: '%{x}<br>measured %{y:+.2f} kt, predicted %{customdata[1]:+.2f}<br>%{customdata[0]} nm from the gate<extra></extra>' },
   ],
   layout: { ...BASE(), margin: { ...BASE().margin, t: 24 },
     shapes: [
       { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 0, y1: 0, line: { color: '#51677A', width: 1.1 } },
       { type: 'line', x0: INS.c21.transit, x1: INS.c21.transit, yref: 'paper', y0: 0, y1: 1,
         line: { color: MUTE, width: 1.2, dash: 'dot' } }],
-    annotations: [{ x: INS.c21.transit, yref: 'paper', y: 0.03, yanchor: 'bottom', xanchor: 'right',
-      showarrow: false, textangle: -90, text: 'Max through the Gut 20:37',
-      font: { size: 8.5, color: '#4C6274', family: MONO } },
-      { xref: 'paper', x: 0.99, xanchor: 'right', yref: 'paper', y: 0.97, yanchor: 'top', showarrow: false,
-        align: 'right', text: 'flood into the Sound = positive (fair)<br>measured: slack ~20 min late, early ebb 2.7× the table',
-        font: { size: 9.5, color: '#4C6274', family: MONO } }],
-    xaxis: tX(), yaxis: { ...GAX, zeroline: false, title: { text: 'Current on the flood axis (kt)', font: AXFONT } },
-    showlegend: true, legend: { orientation: 'h', x: 0, y: 1.04, yanchor: 'bottom', font: { size: 10, family: MONO } } } });
+    annotations: [{ x: INS.c21.transit, yref: 'paper', y: 0.98, yanchor: 'top', xanchor: 'left',
+      showarrow: false, textangle: -90, text: 'gate 20:37',
+      font: { size: 9, color: '#4C6274', family: MONO } }],
+    xaxis: tX(), yaxis: { ...GAX, zeroline: false, title: { text: 'Current (kt): above 0 helps, below slows', font: AXFONT } },
+    showlegend: true, legend: { orientation: 'h', x: 0, y: 1.04, yanchor: 'bottom', font: { size: 10, family: MONO } } } };
+};
 
 /* ── C22 · current vectors along the track ── */
 CHARTS.c22 = () => {
@@ -426,24 +434,15 @@ CHARTS.c22 = () => {
       customdata: INS.c22.map(p => p.d),
       hovertemplate: '%{y:.3f}, %{x:.3f}<br>drift %{customdata} kt<extra></extra>', showlegend: false },
   ], layout: { ...BASE(), margin: { ...BASE().margin, t: 22, r: narrow() ? 48 : 66 },
-    annotations: [{ xref: 'paper', x: 0.01, yref: 'paper', y: 0.02, xanchor: 'left', showarrow: false,
-      text: 'vector = set & drift, one per 30 min', font: { size: 9, color: '#4C6274', family: MONO } }],
-    xaxis: { ...GAX, title: { text: 'Longitude', font: AXFONT } },
-    yaxis: { ...GAX, scaleanchor: 'x', scaleratio: 1.33, title: { text: 'Latitude', font: AXFONT } },
-    showlegend: false }, height: 480 };
+    xaxis: { ...GAX, constrain: 'domain', title: { text: 'Longitude', font: AXFONT } },
+    yaxis: { ...GAX, constrain: 'domain', scaleanchor: 'x', scaleratio: 1.33, title: { text: 'Latitude', font: AXFONT } },
+    showlegend: false }, height: narrow() ? 330 : 480 };
 };
 
 /* ── C23 · the fleet's gate, repriced? ── */
 CHARTS.c23 = () => {
-  const predAt = t => {                  // linear interp on the hourly prediction
-    const P = INS.c23.pred, k = s => Date.parse(s.replace(' ', 'T'));
-    const x = k(t);
-    for (let i = 1; i < P.length; i++) if (x <= k(P[i].t)) {
-      const f = (x - k(P[i - 1].t)) / (k(P[i].t) - k(P[i - 1].t));
-      return P[i - 1].v + f * (P[i].v - P[i - 1].v);
-    } return null;
-  };
-  const fleet = INS.c23.fleet.map(g => ({ ...g, cur: predAt(g.t) })).filter(g => g.cur != null);
+  const end = INS.c23.pred[INS.c23.pred.length - 1].t;
+  const fleet = INS.c23.fleet.filter(g => g.t <= end);
   return { traces: [
     { type: 'scatter', mode: 'lines', name: 'predicted current', x: INS.c23.pred.map(p => p.t),
       y: INS.c23.pred.map(p => p.v), line: { color: SLATE, width: 1.4, dash: 'dash' },
@@ -459,11 +458,11 @@ CHARTS.c23 = () => {
       hovertemplate: 'Max 20:37 — MEASURED %{y:+.2f} kt<extra></extra>' },
   ], layout: { ...BASE(), margin: { ...BASE().margin, t: 24 },
     shapes: [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 0, y1: 0, line: { color: '#51677A', width: 1.1 } }],
-    annotations: [{ x: INS.c23.max.t, y: INS.c23.max.cur, ax: -70, ay: 22, showarrow: true, arrowwidth: 1,
-      arrowcolor: HERO, text: 'measured −1.18 where<br>the table said −0.44',
+    annotations: [{ x: INS.c23.max.t, y: INS.c23.max.cur, ax: narrow() ? -62 : -84, ay: 30, showarrow: true, arrowwidth: 1,
+      arrowcolor: HERO, text: `measured ${INS.c23.max.cur.toFixed(1).replace('-', '−')} kt,<br>predicted ${INS.c23.max.pred.toFixed(1).replace('-', '−')}`,
       font: { size: 9.5, color: HERO, family: MONO }, align: 'right' }],
     xaxis: tX('Time through Plum Gut (EDT)'),
-    yaxis: { ...GAX, zeroline: false, title: { text: 'Current (kt · + flood, fair)', font: AXFONT } },
+    yaxis: { ...GAX, zeroline: false, title: { text: 'Current (kt): above 0 helps', font: AXFONT } },
     showlegend: true, legend: { orientation: 'h', x: 0, y: 1.04, yanchor: 'bottom', font: { size: 10, family: MONO } } } };
 };
 
@@ -552,7 +551,7 @@ CHARTS.c28 = () => {
     line: { color: BLUE, width: 1.6 }, fill: 'tozeroy', fillcolor: 'rgba(45,95,168,0.10)',
     connectgaps: false, hovertemplate: '%{x}<br>min sounding %{y} m<extra></extra>', showlegend: false }],
   layout: { ...BASE(), margin: { ...BASE().margin, t: 20 }, shapes: sh,
-    annotations: [...ann, { x: minRow.t, y: minRow.v, ax: 0, ay: 30, showarrow: true, arrowwidth: 1,
+    annotations: [...ann, { x: minRow.t, y: minRow.v, ax: narrow() ? -46 : -80, ay: 26, showarrow: true, arrowwidth: 1,
       arrowcolor: ORANGE, text: `${minRow.v} m`, font: { size: 10, color: ORANGE, family: MONO } }],
     xaxis: tX(), yaxis: { ...GAX, autorange: 'reversed', title: { text: 'Depth (m) — shallow at the top', font: AXFONT } },
     showlegend: false }, height: 330 };
@@ -560,12 +559,12 @@ CHARTS.c28 = () => {
 
 /* ── C30 · her wind vs the fleet's VMC ── */
 CHARTS.c30 = () => {
-  const { sh, ann } = phaseShapes(true);
+  const { sh, ann } = phaseShapes(true, true);
   return { traces: [
-    line(INS.c30, 'tws', 'Max — measured wind', HERO, { line: { width: 2.2 } }),
-    line(INS.c30, 'vmc', 'fleet median VMC', SLATE, { line: { width: 2 } }),
+    line(INS.c30, 'tws', 'wind at Max', HERO, { line: { width: 2.2 } }),
+    line(INS.c30, 'vmc', 'fleet median speed toward the finish', SLATE, { line: { width: 2 } }),
   ], layout: { ...BASE(), margin: { ...BASE().margin, t: 24 }, shapes: sh, annotations: ann,
-    xaxis: tX(), yaxis: { ...GAX, rangemode: 'tozero', title: { text: 'Knots — one unit, one axis', font: AXFONT } },
+    xaxis: tX(), yaxis: { ...GAX, range: [0, 19], title: { text: 'Knots', font: AXFONT } },
     showlegend: true, legend: { orientation: 'h', x: 0, y: 1.04, yanchor: 'bottom', font: { size: 10, family: MONO } } } };
 };
 
@@ -577,7 +576,7 @@ function drawAll() {
     try {
       const m = REG[id], out = m.build(CTX);
       el.style.height = m.section.height;
-      Plotly.newPlot(el, out.traces, { ...out.layout, height: el.clientHeight, autosize: false }, PLOTCFG);
+      Plotly.newPlot(el, out.traces, { ...out.layout, width: el.clientWidth, height: el.clientHeight, autosize: false }, PLOTCFG);
       const t = document.getElementById('title-' + id); if (t) t.textContent = m.section.title;
       const n = document.getElementById('note-' + id); if (n) n.innerHTML = m.section.note;
     } catch (e) { el.innerHTML = '<div class="fail">module ' + id + ' failed: ' + e.message + '</div>'; }
@@ -588,8 +587,12 @@ function drawAll() {
     try {
       const out = CHARTS[key]();
       const hpx = out.height || 400;
+      if (out.layout.xaxis && out.layout.xaxis.type === 'date') {   // room for two-line dates plus the axis title
+        out.layout.margin = { ...out.layout.margin, b: 60 };
+        out.layout.xaxis = { ...out.layout.xaxis, tickangle: 0, nticks: narrow() ? 4 : 10 };
+      }
       el.style.height = hpx + 'px';
-      Plotly.newPlot(el, out.traces, { ...out.layout, height: hpx, autosize: false }, PLOTCFG);
+      Plotly.newPlot(el, out.traces, { ...out.layout, width: el.clientWidth, height: hpx, autosize: false }, PLOTCFG);
     } catch (e) { el.innerHTML = '<div class="fail">chart ' + key + ' failed: ' + e.message + '</div>'; }
   }
 }

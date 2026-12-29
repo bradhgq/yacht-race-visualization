@@ -47,7 +47,15 @@ PHASES = [
     ("2026-07-25 04:00", "2026-07-25 11:57", "SATURDAY RUN"),
 ]
 
-r = pd.read_csv(CLEAN, index_col=0, parse_dates=True)
+r = pd.read_csv(CLEAN, index_col=0, parse_dates=True, low_memory=False)   # directions are TRUE
+
+def circ(s, win):
+    """Vector mean of a compass channel per window, and how steady it was (0-1).
+    A plain median of angles is wrong wherever they straddle north."""
+    a = np.radians(s.dropna())
+    z = pd.DataFrame({"s": np.sin(a), "c": np.cos(a)}).resample(win).mean()
+    return np.degrees(np.arctan2(z.s, z.c)) % 360, np.hypot(z.s, z.c)
+
 out = {"phases": [{"a": a, "b": b, "l": l} for a, b, l in PHASES]}
 
 def ts(t): return t.strftime("%Y-%m-%d %H:%M")
@@ -83,9 +91,11 @@ p10 = p10[p10.tgt > 0.2]
 p10["pct"] = 100 * p10.cal / p10.tgt
 
 # ---------- C2 · the dawn-park compass (its own chart at last) ----------
-park = r.loc["2026-07-24 04:00":"2026-07-24 12:00", ["TWD", "TWS"]].resample("5min").median().dropna()
-out["c2"] = [{"a": round(float(a), 1), "hr": round((t - pd.Timestamp("2026-07-24 04:00")).total_seconds() / 3600, 2),
-              "s": round(float(s), 2)} for t, (a, s) in zip(park.index, park.values)]
+d5, k5 = circ(r.TWD, "5min")
+s5 = r.TWS.resample("5min").median()
+sel = (k5 >= 0.5) & (d5.index >= "2026-07-24 04:00") & (d5.index < "2026-07-24 12:00")
+out["c2"] = [{"a": round(float(d5[t]), 1), "hr": round((t - pd.Timestamp("2026-07-24 04:00")).total_seconds() / 3600, 2),
+              "s": round(float(s5[t]), 2)} for t in d5.index[sel]]
 
 # ---------- C3 · apparent vs true wind ----------
 c3 = r[["TWS", "AWS", "BSP", "TWA"]].resample("2min").median().dropna()
@@ -129,7 +139,9 @@ out["c6cov"] = round(100 * float(r.Baro.notna().mean()), 1)
 
 # ---------- GRIB scoring (feeds C7, C8, C9, C10, C11, C12, C13) ----------
 import eccodes
-obs = r[["Lat", "Lon", "TWS", "TWD"]].resample("10min").median().dropna()
+obs = r[["Lat", "Lon", "TWS"]].resample("10min").median()
+obs["TWD"] = circ(r.TWD, "10min")[0]
+obs = obs.dropna()
 NAME = re.compile(r"(?:SD|EX)_([A-Z0-9]+?)(?:_\d+)?_(\d{2})[A-Za-z]{3}\d{2}_(\d{2})(\d{2})(\d{2})\.grb$")
 fro, downloads, inventory, field13 = [], [], [], None
 for path in sorted(glob.glob(os.path.join(GRIBS, "*.grb"))):
@@ -202,7 +214,7 @@ if field13 is not None:
     kk = np.argmin((la_ - b13.Lat) ** 2 + ((lo_ - b13.Lon) * np.cos(np.radians(b13.Lat))) ** 2)
     fld = round(float(sp_[kk]), 1)
 out["c13boat"] = {"lat": round(float(b13.Lat), 4), "lon": round(float(b13.Lon), 4),
-                  "tws": round(float(b13.TWS), 1), "twd": round(float(b13.TWD)), "field": fld}
+                  "tws": round(float(b13.TWS), 1), "twd": round(float(circ(r.TWD["2026-07-24 05:55":"2026-07-24 06:05"], "1h")[0].iloc[0])), "field": fld}
 
 strong = F[F.o >= 6]
 out["c7"] = [{"model": mo, "n": int(len(g)),
@@ -260,10 +272,10 @@ out["c19"] = [{"h": round(abs(float(v.Heel)), 1), "pct": round(float(v.pct)), "p
 # ---------- C20 · distance ledger (payload dtf = course made good) ----------
 D = json.load(open(PAYLOAD))
 mx = D["boats"]["Max"]
-bsps = (K * r.BSP.fillna(0)).clip(lower=0)
-dt_s = r.index.to_series().diff().dt.total_seconds().fillna(0).clip(0, 60)
+bsps = K * r.BSP.interpolate(limit=300)               # carry speed across the logger's short gaps
+dt_s = r.index.to_series().diff().dt.total_seconds().fillna(0).clip(0, 300)
 dtw_cum = (bsps * dt_s / 3600).cumsum()
-dog_cum = (r.SOG.fillna(0) * dt_s / 3600).cumsum()
+dog_cum = (r.SOG.interpolate(limit=300) * dt_s / 3600).cumsum()
 rows20 = []
 for e, dtf in zip(mx["t"], mx["dtf"]):
     t = pd.Timestamp(e, unit="s") - EDT
@@ -273,51 +285,64 @@ for e, dtf in zip(mx["t"], mx["dtf"]):
     rows20.append({"t": ts(t), "dtw": round(float(dtw_cum.iloc[i]), 1),
                    "dog": round(float(dog_cum.iloc[i]), 1),
                    "made": round(float(mx["dtf"][0] - dtf), 1)})
+rows20.append({"t": ts(FINISH), "dtw": round(float(dtw_cum[:FINISH].iloc[-1]), 1),
+               "dog": round(float(dog_cum[:FINISH].iloc[-1]), 1), "made": round(float(mx["dtf"][0]), 1)})
 out["c20"] = rows20
 
-# ---------- current derivation (C21, C22, C23) ----------
-w1 = r[["SOG", "COG", "BSP", "HDG"]].dropna().resample("1min").median().dropna()
-gx = w1.SOG * np.sin(np.radians(w1.COG)); gy = w1.SOG * np.cos(np.radians(w1.COG))
-bx = K * w1.BSP * np.sin(np.radians(w1.HDG)); by = K * w1.BSP * np.cos(np.radians(w1.HDG))
-cx, cy = gx - bx, gy - by
-cur = pd.DataFrame({"u": cx, "v": cy, "drift": np.hypot(cx, cy),
-                    "set": np.degrees(np.arctan2(cx, cy)) % 360}, index=w1.index)
+# ---------- current derivation (C21, C22, C23): ground track minus water track, true ----------
+w1 = r[["SOG", "COG", "BSP", "HDG"]].dropna()
+def vec(v, d): return v * np.sin(np.radians(d)), v * np.cos(np.radians(d))
+(gx, gy), (bx, by) = vec(w1.SOG, w1.COG), vec(K * w1.BSP, w1.HDG)
+cur = pd.DataFrame({"u": gx - bx, "v": gy - by}).resample("1min").mean().dropna()
+cur["drift"] = np.hypot(cur.u, cur.v)
 
+# LIS1012: hourly predictions plus the published slack and maximum times
 pg = json.load(open(COOPS_PG))["current_predictions"]["cp"]
-pred = [{"t": p["Time"], "v": float(p["Velocity_Major"])} for p in pg
-        if "2026-07-24 12:00" <= p["Time"] <= "2026-07-25 04:00"]
-FLOOD = np.radians(291.0)
-seg = cur.loc["2026-07-24 18:30":"2026-07-24 22:30"]
-proj = (seg.drift * np.cos(np.radians(seg["set"]) - FLOOD)).resample("10min").median().dropna()
-out["c21"] = {"meas": [{"t": ts(t), "v": round(float(v), 2)} for t, v in proj.items()],
+ms = json.load(open(COOPS_PG.replace("hourly", "maxslack")))["current_predictions"]["cp"]
+ps = pd.Series({pd.Timestamp(p["Time"]): float(p["Velocity_Major"]) for p in pg + ms}).sort_index()
+pred = [{"t": ts(t), "v": round(float(v), 2)} for t, v in ps["2026-07-24 12:00":"2026-07-25 04:00"].items()]
+FLOOD = np.radians(float(pg[0]["meanFloodDir"]))          # 306 deg true at Plum Gut
+GATE = (41.1680, -72.2189)
+near_g = r[["Lat", "Lon"]].resample("10min").median()
+dist = np.hypot((near_g.Lat - GATE[0]) * 60, (near_g.Lon - GATE[1]) * 60 * np.cos(np.radians(GATE[0])))
+proj = (cur.u * np.sin(FLOOD) + cur.v * np.cos(FLOOD))["2026-07-24 19:00":"2026-07-24 22:00"].resample("10min").mean().dropna()
+mid = proj.index + pd.Timedelta(minutes=5)                # stamp each 10-minute mean at its middle
+at = lambda t: float(np.interp(t.value, ps.index.asi8, ps.values))
+out["c21"] = {"meas": [{"t": ts(m), "v": round(float(v), 2), "nm": round(float(dist[t]), 1), "p": round(at(m), 2)}
+                       for t, m, v in zip(proj.index, mid, proj.values)],
               "pred": pred, "transit": "2026-07-24 20:37"}
 
-c22 = cur.resample("30min").median().join(r[["Lat", "Lon"]].resample("30min").median()).dropna()
-out["c22"] = [{"lat": round(float(v.Lat), 4), "lon": round(float(v.Lon), 4),
-               "u": round(float(v.u), 2), "vv": round(float(v.v), 2),
-               "d": round(float(v.drift), 2)} for _, v in c22.iterrows()]
+c22 = cur[["u", "v"]].resample("30min").mean().join(r[["Lat", "Lon"]].resample("30min").median()).dropna()
+out["c22"] = [{"lat": round(float(v.Lat), 4), "lon": round(float(v.Lon), 4), "u": round(float(v.u), 2),
+               "vv": round(float(v.v), 2), "d": round(float(np.hypot(v.u, v.v)), 2)} for _, v in c22.iterrows()]
 
 # ---------- C23 · the fleet at the gate + Max's measured point ----------
-gates = [{"nm": g["nm"], "t": ts(pd.Timestamp(g["gate"], unit="s") - EDT), "sog": g["sog"]}
-         for g in D.get("plumgut", [])]
-tmax = pd.Timestamp("2026-07-24 20:37")
-i = proj.index.get_indexer([tmax], method="nearest")[0]
+gates = [{"nm": g["nm"], "t": ts(pd.Timestamp(g["gate"], unit="s") - EDT), "sog": g["sog"],
+          "cur": round(at(pd.Timestamp(g["gate"], unit="s") - EDT), 2)} for g in D.get("plumgut", [])]
+tm = pd.Timestamp("2026-07-24 20:37")
+near_gate = (cur.u * np.sin(FLOOD) + cur.v * np.cos(FLOOD))[tm - pd.Timedelta(minutes=7):tm + pd.Timedelta(minutes=7)]
 out["c23"] = {"fleet": gates, "pred": pred,
-              "max": {"t": "2026-07-24 20:37", "cur": round(float(proj.iloc[i]), 2)}}
+              "max": {"t": ts(tm), "cur": round(float(near_gate.mean()), 2), "pred": round(at(tm), 2)}}
 
 # ---------- C24 + C25 · maneuvers and their cost ----------
 tw2 = r["TWA"].dropna().resample("2s").median().interpolate(limit=15)
 sign = np.sign(tw2).replace(0, np.nan).ffill()
 flips = tw2.index[sign.diff().fillna(0) != 0]
-man, last = [], None
+# A maneuver is a TWA sign change where the old side held for 90 s before and the
+# new side for 90 s after (90% of samples). A bare sign change is not enough: in
+# light air the wind angle flickers through zero, which doubled an earlier count.
+S90, S4 = pd.Timedelta(seconds=90), pd.Timedelta(seconds=4)
+man = []
 for t in flips:
-    if last is None or (t - last).total_seconds() > 90:
-        man.append(t); last = t
+    a_, b_ = sign[t - S90:t - S4], sign[t + S4:t + S90]
+    if len(a_) < 20 or len(b_) < 20 or (man and t - man[-1] <= S90):
+        continue
+    if (a_ == -sign[t]).mean() >= 0.9 and (b_ == sign[t]).mean() >= 0.9:
+        man.append(t)
 bsp2 = (K * r["BSP"].dropna()).resample("2s").median().interpolate(limit=30)
 events, curves = [], {"tack": [], "gybe": []}
 for t in man:
-    after = tw2.loc[t + pd.Timedelta(seconds=50):t + pd.Timedelta(seconds=70)].abs().median()
-    kind = "tack" if (not pd.isna(after) and after < 90) else "gybe"
+    kind = "tack" if tw2[t - S4:t + S4].abs().median() < 90 else "gybe"     # through the wind, or away from it
     events.append({"t": ts(t), "kind": kind})
     base = bsp2.loc[t - pd.Timedelta(minutes=6):t - pd.Timedelta(minutes=3)].median()
     if pd.isna(base) or base < 3:

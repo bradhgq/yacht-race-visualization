@@ -36,18 +36,15 @@ registerModule({
   section: {
     kind: 'plot',
     height: 'min(540px, 112vw)',
-    title: 'Fast with a headsail, slow with a kite — at every wind speed',
-    note: '<b>Max held ~80% of her polar target whenever the crossover chart called for the genoa, ' +
-      'and about ten points less whenever it called for a downwind sail. That gap survives at ' +
-      'every wind speed, so it is not a light-air artefact.</b> ' +
-      'Each bar is the median percentage of the Pogo 50 VPP target she actually achieved, within a ' +
-      'matched wind band — comparing like with like is the entire point of the chart. ' +
-      'Boat speed carries the k=0.940 calibration (the log read 6.0% fast; uncorrected this would ' +
-      'flatter every bar). ' +
-      '<b>What this cannot tell you:</b> the export\'s sail-selection channels are all empty, so these ' +
-      'are the sails the <i>chart prescribed</i> for the measured wind — never what was observed on ' +
-      'deck. Two readings fit equally well: the kite was up and underperforming, or the kite often ' +
-      'was not up at all. Only the crew can say, and their log is recollection, not record.',
+    title: 'Slower whenever the chart called for a downwind sail',
+    note: '<b>Max did better against target when the sail chart called for the genoa than when it called ' +
+      'for a downwind sail. The gap is 7 to 17 points and shows up in every wind band.</b> ' +
+      'Each bar is the median share of the Pogo 50’s target speed, comparing only hours with similar ' +
+      'wind. ' +
+      '<b>What this cannot tell you:</b> which sail was up. The log did not record it, so these are the ' +
+      'sails the <i>chart recommended</i> for the measured wind. The downwind sail may have been up and ' +
+      'slow, or not up at all. The design speeds may also be harder to reach at those angles. ' +
+      'Boat speed is reduced by 6% to correct the log, which is an estimate.',
   },
   build(ctx) {
     const { h } = ctx;
@@ -90,10 +87,9 @@ registerModule({
       xref: 'paper', yref: 'paper', x: 0.015, xanchor: 'left', y: 0.985, yanchor: 'top',
       showarrow: false, align: 'left',
       text: h.narrow()
-        ? 'PRESCRIBED sails — hoists were<br>never logged; see the caption.'
-        : 'sails as PRESCRIBED by the crossover chart for the measured wind —<br>' +
-          'what was actually hoisted was never logged. the gap is real at every<br>' +
-          'wind speed; whether the kite was up for it, only the crew can say.',
+        ? 'RECOMMENDED sails. Which sail<br>was up was not logged.'
+        : 'Sails RECOMMENDED by the crossover chart for the measured wind.<br>' +
+          'Which sail was actually up was not logged.',
       font: { size: 9.5, color: '#4C6274', family: MONO },
     }];
 

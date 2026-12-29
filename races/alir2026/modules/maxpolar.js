@@ -22,18 +22,15 @@ registerModule({
     kind: 'plot',
     height: 'min(500px, 105vw)',
     title: 'Sailed to her numbers? — by point of sail',
-    note: '<b>Upwind and reaching she was quick — 84–90% of a Pogo 50\'s design target. ' +
-      'Between 90° and 150° she fell to 71–73%, and that is where the largest single block of ' +
-      'the race sits: nine hours.</b> ' +
-      'Each bar is the median share of VPP target achieved, scored at the angle she was actually ' +
-      'sailing. Bar width in the tooltip is the hours spent there — a 90% score over half an hour ' +
-      'matters less than a 71% over nine. Across the 25.6 h where sailing to polar was possible she ' +
-      'covered <b>171.7 nm against 222.6 nm of target</b>, a 22.9% shortfall. ' +
-      '<i>Scored only above 6 kt of breeze.</i> Below that a VPP is optimistic to the point of ' +
-      'meaninglessness — she scores 36% in 0–4 kt and 54% in 4–6 kt, which measures the polar\'s ' +
-      'optimism in drifting conditions and says nothing whatever about the crew. Above 6 kt the ' +
-      'ladder runs 69% · 77% · 83% · <b>89%</b> as the breeze fills. ' +
-      'Boat speed carries the k=0.940 calibration.',
+    note: '<b>Upwind and reaching, Max sailed at 84–90% of the Pogo 50’s design speed. Between 90° and ' +
+      '150° off the wind that fell to 71–73%, and 13 of the 25.6 hours scored were there.</b> ' +
+      'Each bar is the median share of target speed at the angle actually sailed; the tooltip gives the ' +
+      'hours. Over those 25.6 hours Max covered <b>172 nm against a target of 223 nm</b>, 22.9% short. ' +
+      '<i>Only wind of 6 kt or more is scored.</i> Design speeds are optimistic in very light air ' +
+      '(36% of target below 4 kt, 54% at 4–6 kt), so those hours say little about the sailing. Above ' +
+      '6 kt the share rises with the wind: 69%, 77%, 83%, <b>89%</b>. ' +
+      'Boat speed is reduced by 6% to correct the log, which is an estimate. The source of the design ' +
+      'speeds is not recorded in the file.',
   },
   build(ctx) {
     const { h } = ctx;
@@ -69,7 +66,8 @@ registerModule({
     const annotations = [{
       xref: 'paper', yref: 'paper', x: 1, xanchor: 'right', y: 1.02, yanchor: 'bottom',
       showarrow: false,
-      text: `${T.hours} h scored · ${T.sailed} nm sailed vs ${T.target} nm target · ${T.deficit}% short`,
+      text: h.narrow() ? `${T.sailed} of ${T.target} nm target · ${T.deficit}% short`
+        : `${T.hours} h scored · ${T.sailed} nm sailed vs ${T.target} nm target · ${T.deficit}% short`,
       font: { size: 9.5, color: '#4C6274', family: MONO },
     }];
 

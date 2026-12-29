@@ -12,7 +12,10 @@
 
    FORM: forecast vs observed on matched units is a scatter against the 1:1
    line, where distance from the diagonal IS the error and no second axis is
-   needed. Points above the line are over-forecast, below are under-forecast.
+   needed. x is forecast, y is measured, so points ABOVE the line are
+   under-forecast (more wind than predicted) and points below are over-forecast.
+   Measured directions are true, like the GRIBs'. An earlier version compared
+   magnetic with true and overstated every direction error.
 
    HONEST LIMIT, on the chart: n=43 scored steps from one race is a report card
    on THESE FILES, not a verdict on ECMWF. Direction error is only shown where
@@ -31,21 +34,18 @@ registerModule({
     kind: 'plot',
     height: 'min(560px, 115vw)',
     title: 'What the navigator knew — the forecasts that were aboard',
-    note: '<b>Every model under-forecast the breeze, and the two misses that mattered are the two ' +
-      'furthest from the line.</b> Each dot is one forecast hour from a GRIB that was physically on ' +
-      'the boat, scored against the wind Max measured at her own position at that moment. ' +
-      'The diagonal is a perfect forecast: below it the model had less breeze than she got, above it ' +
-      'more. ' +
-      '<b>The dot at the far left is the dawn park</b> — GFS had 7.6 kt for 11:00 Friday; she was ' +
-      'making 1.8. The park, the segment that costs +273 min in the phase ledger, was not forecast. ' +
-      '<b>The dot at the top is Saturday\'s finish</b>: ECMWF had 4.6 kt, the easterly delivered 11.7. ' +
-      'Worse than either, and not visible on a speed axis: for 05:00 Saturday the last ECMWF aboard ' +
-      'had 1.6 kt from <b>243°</b> — the breeze arrived at 8.4 kt from <b>045°</b>, 162° away, the ' +
-      'opposite side of the compass. ' +
-      '<i>This is a report card on these five files, not on the models in general</i> — 43 scored ' +
-      'hours from one race. Pooled: bias −1.7 kt, error 2.1 kt, direction 29° (above 6 kt, where a ' +
-      'measured direction means anything). Evidence class: <b>predictions vs measurement</b>, no ' +
-      'internet data — the forecasts came off the boat.',
+    note: '<b>When it was blowing 6 kt or more, all three models had less wind than Max got, by 0.9 to ' +
+      '2.5 kt on average.</b> Each dot is one hour from a forecast file that was on the boat, against ' +
+      'the wind Max measured at that hour and place. On the diagonal the forecast was right; ' +
+      '<b>above it the boat had more wind than forecast, below it less</b>. ' +
+      '<b>The lowest dot on the right is the end of the dawn park</b>: GFS had 7.6 kt for 11:00 Friday ' +
+      'and Max had 1.8. The files did show a light patch at dawn; they had the wind back hours too early. ' +
+      '<b>The upper-left dot is Saturday’s finish</b>: ECMWF had 4.6 kt, Max had 11.7. ' +
+      'One miss does not show on a speed chart: for 05:00 Saturday ECMWF had 1.6 kt from <b>243°</b> ' +
+      'and Max had 8.4 kt from <b>033°</b>, about 150° apart. ' +
+      '<i>This scores five files from one race, not the models in general.</i> Over the 43 hours at 6 kt ' +
+      'or more: 1.7 kt too low on average, a typical error of 2.0 kt, and 22° in direction (true). ' +
+      'Evidence class: <b>predictions vs measurement</b>.',
   },
   build(ctx) {
     const { h } = ctx;
@@ -92,10 +92,10 @@ registerModule({
     const nrw = h.narrow();
     const annotations = [];
     if (park) annotations.push({
-      x: park.f, y: park.o, ax: nrw ? -10 : 62, ay: nrw ? -40 : -30,
+      x: park.f, y: park.o, ax: nrw ? 74 : 62, ay: nrw ? -24 : -30,
       showarrow: true, arrowwidth: 1,
       arrowcolor: MODEL_COL[park.model],
-      text: nrw ? 'the dawn park' : 'the dawn park —<br>forecast 7.6, sailed 1.8',
+      text: nrw ? 'end of the park' : 'end of the dawn park:<br>forecast 7.6, measured 1.8',
       font: { size: 9, color: MODEL_COL[park.model], family: MONO }, align: 'left',
     });
     if (fin) annotations.push({
@@ -109,9 +109,8 @@ registerModule({
       xref: 'paper', yref: 'paper', x: 0.995, xanchor: 'right', y: 0.03, yanchor: 'bottom',
       showarrow: false, align: 'right',
       text: nrw
-        ? `last download Thu 19:12 · ${S.remainingH.toFixed(0)} h raced on it`
-        : `last download ${S.last} — ${S.afterGunH.toFixed(1)} h after the gun.<br>` +
-          `${S.remainingH.toFixed(0)} h of racing followed it, on data already aboard.`,
+        ? `newest file: Thu 19:12`
+        : `newest of these files: ${S.last},<br>${S.afterGunH.toFixed(1)} h after the gun`,
       font: { size: 9, color: '#4C6274', family: MONO },
     });
 

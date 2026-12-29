@@ -39,32 +39,16 @@ introduction).
   projection: the gridded DTF reads ~200 nm at the ALIR gun vs the 205.8
   polyline start — harmless to every shipped number (the harness's I14 basis
   recovers to 0.01 kt) but worth an engine look before the next marks race.
-- **Max's Expedition data (ALIR 2026)** — owner supplied 66 MB of 1 Hz
-  instrument logs, the Pogo 50 VPP, the sail crossover chart, and five onboard
-  routing GRIBs (2026-07-26/27). Exploration and nine supplement proposals:
-  `races/alir2026/docs/max-instruments-exploration.md`; reproducers:
-  `races/alir2026/scripts/explore_expedition.py` and `score_onboard_gribs.py`.
-  **Nothing is built and nothing ships until the nine owner decisions in that
-  memo's §6 are made.** The blocking ones: (a) where the raw data lives (66 MB:
-  release vs a downsampled committed derivative); (b) **the I18/VMG question** —
-  I18 says the harness rejects a VMG label because tracker data carries no wind,
-  but Max's log *does* carry wind, so VMG is now computable for exactly one
-  boat, which needs an owner ruling and an explicit invariant amendment before
-  the word is used anywhere; (c) whether the five GRIBs are the complete set,
-  since the "88% of the race sailed on Thursday-evening data" finding collapses
-  if more were downloaded and not exported. Also unresolved: polar/sail-chart
-  provenance (both unattributed, and the report card's authority rests on them),
-  and whether `eccodes` becomes a dependency or the GRIB scoring is decoded once
-  into an evidence constant (memo recommends the latter). The 30 proposed charts
-  for the crew-only cut are in `races/alir2026/docs/max-dashboard-chart-catalogue.md`
-  — build order and the three that are blocked are at its foot. SETTLED
-  2026-07-27: the data is committed under `races/alir2026/raw/max/` by owner
-  instruction, departing from the release-not-the-tree rule; **always analyse
-  `max_expedition_clean.csv.gz`**, since the raw export's ghost stream (§2.6)
-  gives wrong answers for anything position- or waypoint-derived. SETTLED 2026-07-26:
-  actual sails are **[recall]** only (owner's crew log, offered as
-  approximate) — they may annotate the performance report card, never drive its
-  judgment, and they enter via `events.yaml` on opt-in per prime rule 4.
+- **Max's instrument data (ALIR 2026)**: private cut only. Findings, corrections and
+  chart list: `races/alir2026/docs/max-instruments-exploration.md` and
+  `max-dashboard-chart-catalogue.md`. Always analyse `max_expedition_clean.csv.gz`.
+  Open, all owner decisions: (a) are the five GRIBs everything that was downloaded?
+  C10 is blocked on it; (b) where did the polar and sail chart come from? (c) I18:
+  may an instrument-derived VMG be named on a hero-only chart? (d) which charts may
+  leave the private cut; (e) a `decisions/` entry for *k* = 0.940 if any current
+  number ships. Actual sails are [recall] and enter only via `events.yaml`.
+  Also: `modules/plumgut.js` says Max reached the Gut "half an hour into the ebb";
+  the station's published slack is 19:40, which makes it nearer an hour.
 - **Open-Meteo `best_match` silently substitutes models inside the reanalysis
   lag** (found on ALIR 2026, 2026-07-26): the 2025-pattern archive-API URL
   carries no `models` param, and for a race inside the ERA5 lag it returned a

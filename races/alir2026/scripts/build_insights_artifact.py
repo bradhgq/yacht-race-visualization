@@ -26,177 +26,84 @@ def main(insights_path, out_path):
 
     CARDS = [
         ("A", "Wind truth — the layer the tracker never had",
-         "Every wind number in the shipped dashboard is a buoy 10–40 nm away or a model. "
-         "These are measurements at the boat.", [
+         "The rest of the dashboard takes its wind from buoys and models. These are measurements at the boat.", [
             ("C1", "SHIPPED", "module:maxwind", "", ""),
-            ("C2", "CANDIDATE", "c2", "The dawn-park compass",
-             "The park, as a compass. Each dot is a 5-minute median of wind direction; time spirals "
-             "outward from 04:00 (centre) to 12:00 (rim), shade is wind strength. The trace wanders "
-             "through essentially the whole rose — a 348° range — while the breeze sat under 3 kt for "
-             "38% of the window. <b>[fact]</b> for the geometry; <b>[inference]</b> that "
-             "directionlessness, not mere calm, is what cost the time. Evidence: measured TWD, "
-             "5-minute medians, timescale stated."),
-            ("C3", "CANDIDATE", "c3", "Apparent vs true wind — the breeze the boat makes",
-             "Each dot is two minutes of racing: true wind across, apparent wind up, shade = boat "
-             "speed. Above the diagonal the boat is adding wind (beating — the dark fast dots), below "
-             "it subtracting (running). This is why the reaches <i>felt</i> windier than the park was "
-             "calm: at 8 kt TWS upwind she carried 12+ kt across the deck; dead downwind the same "
-             "gradient read as 4. <b>[fact]</b> — primary masthead channels vs the computed solution."),
-            ("C4", "CANDIDATE", "c4", "Was her wind the buoys' wind?",
-             "Max's measured wind against the three NDBC stations the shipped dashboard leans on, "
-             "hourly. Where the magenta line parts company with a station, every buoy-based claim "
-             "about her water inherits that gap. <b>[fact]</b> for the differences; <b>[inference]</b> "
-             "for any claim about spatial extent — three stations and one boat cannot map a gradient. "
-             "Evidence: instruments + NDBC (public domain, already in the repo)."),
-            ("C5", "CANDIDATE", "c5", "Sea temperature — the passage in one trace",
-             "23.4 °C in the harbour, 18.0 °C off the south shore Friday, 21.7 °C in the Sound. "
-             "<b>[fact]</b> for the values. Deliberately <i>not</i> annotated with a thermal-front "
-             "story: asserting the water drove the wind would be [inference] dressed as physics."),
-            ("C6", "CANDIDATE", "c6", "Barometer — thin, and shown honestly",
-             "29.5% coverage, 1018–1023 hPa total range. The gaps are real gaps and drawn as such. "
-             "Supports \"nothing dramatic passed through\" and nothing stronger. <b>[fact]</b>, but "
-             "thin — included because hiding a weak channel would misrepresent the dataset."),
+            ("C2", "CANDIDATE", "c2", "The wind through the dawn park",
+             "Each dot is five minutes of wind direction between 04:00 (centre) and 12:00 (edge) on Friday; shade is strength. The wind came from every direction except the quarter between south and west, and was under 3 kt for 38% of the time. <b>[fact]</b> Measured; directions are true. That the shifting, not just the light wind, cost time is <b>[inference]</b>."),
+            ("C3", "CANDIDATE", "c3", "Wind on deck vs true wind",
+             "Each dot is two minutes: true wind across, wind felt on deck up, shade is boat speed. Above the diagonal the boat’s own speed adds wind; below it, the boat is running away from it. At 8 kt of true wind the crew felt about 13 kt sailing upwind and about 5 kt running. <b>[fact]</b> Measured."),
+            ("C4", "CANDIDATE", "c4", "Was her wind the buoys’ wind?",
+             "Hourly wind at Max against the three stations the rest of the dashboard uses. On average the two ocean buoys match her, but in any one hour they typically differ by 1.5 to 2 kt. Kings Point, at the far western end of the Sound, read 2.7 kt lower. <b>[fact]</b> for the differences. Three stations and one boat cannot map the wind in between."),
+            ("C5", "CANDIDATE", "c5", "Sea temperature along the course",
+             "About 23 °C in the harbor, down to 18.3 °C near Montauk on Friday evening, and about 21 °C in the Sound. <b>[fact]</b> Measured. This does not show that the water affected the wind."),
+            ("C6", "CANDIDATE", "c6", "Barometer, with its gaps",
+             "Logged on only 29% of readings, between 1018 and 1023 hPa. The breaks are real gaps. It shows no large pressure change in the hours it covers, and nothing more. <b>[fact]</b>"),
         ]),
-        ("B", "Forecast decision quality — no internet data",
-         "The shipped forecast card scores archived models against buoys. These score the five GRIBs "
-         "that were physically aboard against the wind she measured — \"was the information the "
-         "navigator had good, where he was?\"", [
-            ("C7", "CANDIDATE", "c7", "The onboard report card, per model",
-             "Bias and absolute error against measured wind at her position, observed TWS ≥ 6 kt "
-             "(direction in drifting air is noise). Every model under-forecast; the coarse global GFS "
-             "beat the 0.025° HRRR-X. <b>[fact]</b> for the arithmetic; <b>[inference]</b>, and weak, "
-             "for any model ranking — n = 43 hours from one race is a report card on these files, not "
-             "a verdict on ECMWF."),
+        ("B", "The forecasts that were on board",
+         "The dashboard’s other forecast chart scores archived models against buoys. These score the five files "
+         "that were on the boat against the wind Max measured.", [
+            ("C7", "CANDIDATE", "c7", "How the forecast files scored",
+             "Average error against the wind Max measured, using hours with 6 kt or more. Solid bars are the average miss (below zero means too little wind); pale bars are the typical size of the miss. All three models were too low, and GFS was closest. Direction was typically off by 17° for GFS, 18° for HRRR-X and 40° for ECMWF. <b>[fact]</b> for these 43 hours; far too few to rank the models in general."),
             ("C7–C10", "SHIPPED", "module:maxfcst", "", ""),
-            ("C8", "CANDIDATE", "c8", "The park was not forecast",
-             "Measured wind through the park window (line) against every forecast value any file "
-             "aboard carried for those hours (dots). The breeze died to 1.8 kt; the files said 4–8. "
-             "<b>[fact]</b> for the miss. <b>[inference]</b> for \"this is why the fleet got caught\" — "
-             "one boat's instruments cannot speak for 51 others."),
-            ("C9", "CANDIDATE", "c9", "The 162° miss",
-             "For 05:00 Saturday the last ECMWF aboard had 1.6 kt from 243°. The easterly arrived at "
-             "8.4 kt from 045° — the opposite side of the compass, at five times the strength. Arrows "
-             "point the way the wind blows. <b>[fact]</b>; predictions vs measurement."),
-            ("C10", "BLOCKED", "c10", "Information age — the staleness clock",
-             "How old the newest forecast aboard was, at every moment of the race. Last download "
-             "19:12 Thursday, 5.3 h after the gun; the remaining 41 h — the park, the Gut, the whole "
-             "Sound night — sailed on ageing data, 41 h old at the finish. <b>BLOCKED</b>: this is "
-             "[fact] only if the five files are the complete set. Unconfirmed — do not ship until the "
-             "owner confirms nothing else was downloaded."),
-            ("C11", "CANDIDATE", "c11", "Does forecast age cost accuracy? (thin)",
-             "Absolute wind-speed error against hours-since-download. Shown as a scatter and "
-             "deliberately <i>not</i> fitted: 80 points across five lead bins cannot separate skill "
-             "decay from different bins sampling different weather. <b>[inference]</b>, low "
-             "confidence, shown for completeness."),
-            ("C12", "CANDIDATE", "c12", "The download that carried no wind",
-             "GRIB message inventory per file. EX_HRRR_0027 holds 19 complete messages, clean "
-             "terminator — and only the u-component. One of five downloads could never have produced "
-             "a wind vector. <b>[fact]</b>; a request-configuration artefact worth a navigator's "
-             "minute before the next race."),
-            ("C13", "CANDIDATE", "c13", "The pattern vs the strength — HRRR-X at dawn",
-             "The HRRR-X wind field for 06:00 Friday (shown at 0.05°), with her track and her "
-             "position at that hour. The model had the <i>shape</i> of the south-shore light patch — "
-             "and at this hour it even had the value at her position about right (annotation quotes "
-             "both). The park's fatal miss developed <i>later in the morning</i>, as the hole "
-             "deepened where every file said it would fill: that failure is C8's chart. "
-             "<b>[fact]</b> for the render; <b>[inference]</b> for any pattern judgment."),
+            ("C8", "CANDIDATE", "c8", "The park lasted longer than forecast",
+             "Measured wind (line) against every value the files held for those hours (diamonds). They did show a light patch around 05:00. From 07:00 to 11:00 most had 4 to 7.6 kt while Max had 1.8 to 3.7, and the wind did not fill until about noon. <b>[fact]</b> for Max’s position; it says nothing about the other boats."),
+            ("C9", "CANDIDATE", "c9", "The forecast that was 150° out",
+             "For 05:00 Saturday the ECMWF file had 1.6 kt from 243°. Max measured 8.4 kt from 033°. Arrows point where the wind is going. <b>[fact]</b> Directions are true. An earlier version said 162°, because it compared a magnetic reading with a true forecast."),
+            ("C10", "BLOCKED", "c10", "How old the forecast was",
+             "Hours since the newest of the five files was downloaded. The last is stamped 19:12 on Thursday, 5.3 hours after the start. <b>On hold:</b> this only means something if no other forecasts were downloaded, which is not confirmed."),
+            ("C11", "CANDIDATE", "c11", "Did older forecasts do worse?",
+             "Size of the wind-speed error against hours since download. There is no fitted line on purpose: 80 points from one race cannot separate the age of a forecast from the weather it was covering. <b>[inference]</b>, low confidence."),
+            ("C12", "CANDIDATE", "c12", "The file with half a wind",
+             "What each file contains; 10u and 10v are the two halves of the wind. EX_HRRR_0027 is complete, but holds only one of the two wind components, so it cannot give a wind speed or direction. <b>[fact]</b> Worth checking the request settings before the next race."),
+            ("C13", "CANDIDATE", "c13", "HRRR-X at 06:00 Friday",
+             "The forecast wind field with Max’s track and position. At this hour the model was right at the boat: 4.2 kt forecast, 4.3 kt measured. It went wrong later in the morning, which C8 shows. <b>[fact]</b>"),
         ]),
         ("C", "Performance against the polar",
-         "Calibrated boat speed (k = 0.940 — the transducer read 6.0% fast) against the Pogo 50 VPP, "
-         "scored at the angle she actually sailed.", [
-            ("C14", "CANDIDATE", "c14", "The report card by wind band",
-             "Median % of VPP target as the breeze builds: 36% in near-calm rising to 89% at 12–20 kt. "
-             "The two left bars are fenced: below ~6 kt a VPP is optimistic to the point of "
-             "meaninglessness, so those bars measure the polar's optimism, not the crew. "
-             "<b>[fact]</b> arithmetic; the fence is the interpretation rule."),
+         "Boat speed, reduced by 6% to correct the log (an estimate), against the Pogo 50’s design speeds at "
+         "the angle actually sailed.", [
+            ("C14", "CANDIDATE", "c14", "Share of target speed, by wind",
+             "Median share of the Pogo 50’s design speed: 36% below 4 kt, rising to 89% above 12 kt. The two pale bars are set apart because design speeds are optimistic in very light air and say little about the sailing. <b>[fact]</b> for the arithmetic."),
             ("C15", "SHIPPED", "module:maxpolar", "", ""),
             ("C16", "SHIPPED", "module:maxsails", "", ""),
-            ("C17", "CANDIDATE", "c17", "The measured polar, laid over the VPP",
-             "Her actual median speeds by true-wind angle (solid, one curve per wind band) against "
-             "the design VPP at each band's midpoint (dashed). The gap opens exactly where C15/C16 "
-             "say: aft of 90°. Cells with under 5 minutes of data are blank, not interpolated — the "
-             "planing end of this polar was simply never sampled (TWS peaked at 16.9 kt). "
-             "<b>[fact]</b>; measured vs the (unattributed — decision #6) VPP."),
-            ("C18", "CANDIDATE", "c18", "Sailed to her numbers, hour by hour",
-             "% of target as a time series (30-min medians, only where TWS ≥ 6 — the line breaks "
-             "where scoring would be unfair). Best sustained stretch: Thursday evening's reach at "
-             "~90%. The fade after each nightfall is visible and real — but conditions dominate, so "
-             "per-window readings are <b>[inference]</b>; see C26 before blaming any watch."),
-            ("C19", "CANDIDATE", "c19", "Heel vs target — the trim diagnostic",
-             "Each dot is two minutes (TWS ≥ 6): heel across, % of target up, coloured by point of "
-             "sail. Upwind she pays for sailing flat; the downwind cloud shows no heel–speed "
-             "relationship at all, consistent with the deficit living in sail area, not trim. "
-             "<b>[inference]</b> — an optimal-heel claim needs more breeze range than this race gave."),
-            ("C20", "CANDIDATE", "c20", "The distance ledger",
-             "Three odometers on one clock: miles through the water (calibrated), miles over the "
-             "ground, and course made good (payload's routed figure — the pipeline's own number, not "
-             "recomputed). Water ≈ ground to 0.1 nm — that is the k calibration closing — and both "
-             "run ~18 nm over the course: the price of the lanes she sailed. <b>[fact]</b>."),
+            ("C17", "CANDIDATE", "c17", "Measured speeds against the design",
+             "Max’s median speed at each wind angle (solid) against the design speed (dotted), one colour per wind band. The gap is widest with the wind behind the beam. Angles with under five minutes of data are left blank. <b>[fact]</b> The source of the design speeds is not recorded."),
+            ("C18", "CANDIDATE", "c18", "Share of target speed, through the race",
+             "Half-hour medians, only where the wind was 6 kt or more, so the line breaks in light air. The best stretch was Thursday from 17:00 to 19:30, at 89 to 94%. From Friday evening on it was mostly 60 to 80%. Wind and wind angle drive much of this, so reading it as effort is <b>[inference]</b>."),
+            ("C19", "CANDIDATE", "c19", "Heel and share of target speed",
+             "Each dot is two minutes with 6 kt or more. Upwind and reaching, more heel goes with a higher share of target, but both rise with the wind, so this does not show that heeling more is faster. Running, there is no relationship. <b>[inference]</b>"),
+            ("C20", "CANDIDATE", "c20", "Three ways to measure the distance",
+             "Miles through the water, miles over the ground, and progress along the course. Max sailed about 227 nm to cover the 206 nm course. The first two lines match because the boat-speed correction was chosen to make them match, so that is not independent evidence. <b>[fact]</b> for distance over ground."),
         ]),
         ("D", "Current and tide",
-         "The boat as a current meter: ground track minus calibrated water track. Inherits the k "
-         "assumption and carries unmodelled leeway (−0.22 kt across-track); stated, not hidden.", [
-            ("C21", "CANDIDATE", "c21", "Plum Gut: measured vs predicted",
-             "Her derived current on the flood axis through the transit (magenta) against the CO-OPS "
-             "LIS1012 harmonic the shipped chart draws (dashed). Slack ran ~20 min late; the early "
-             "ebb hit −1.18 kt where the table said −0.44 — 2.7× harder — then the table "
-             "over-predicted by 21:30. <b>[fact]</b> measured / <b>[predicted]</b> harmonic. One "
-             "boat's water, two hours of it."),
-            ("C22", "CANDIDATE", "c22", "The current field she sailed through",
-             "Set-and-drift vectors along the track, one per 30 min. The harbour ebb, the south-shore "
-             "slosh, the Gut, the Sound's weak rotary — 11.5 h of the race carried over 1.5 kt. "
-             "<b>[inference]</b>: inherits k and unmodelled leeway; read structure, not third "
-             "decimals."),
-            ("C23", "SPECULATIVE", "c23", "Does her measurement reprice the fleet's gate?",
-             "Every boat's Gut crossing on the predicted-current curve, with Max's one measured point "
-             "on top. If the harmonic ran ~20 min late and ~2.7× hard for her, the boats crossing "
-             "near her hour may have paid differently than the shipped chart implies. Framed as a "
-             "question: one 2-hour measurement cannot recalibrate a 12-hour arrival spread. "
-             "<b>[inference]</b>, explicitly speculative."),
+         "The current is worked out from the difference between movement over the ground and through the "
+         "water. It depends on the boat-speed correction, and on a compass that seems to sit about 4° off, "
+         "and on a boat that slips sideways. On a fast reach those can add half a knot to a knot across the track.", [
+            ("C21", "CANDIDATE", "c21", "Plum Gut: weaker ebb than predicted",
+             "The current Max felt against NOAA’s prediction for the gate. The table applies at the gate, so only the bold points, within 1.5 nm of it, are a fair comparison. There the ebb peaked at about 0.9 kt, while the prediction ran from 1.0 to 1.7 kt. <b>[inference]</b>: her figure comes from boat speed, heading and GPS, and allowing for errors in all three, her peak was between 0.6 and 1.1 kt, still weaker than predicted. <b>Correction:</b> an earlier version said the ebb was 2.7 times stronger than predicted. That was wrong."),
+            ("C22", "SPECULATIVE", "c22", "Estimated current along the course",
+             "Arrows show the direction and strength of the estimated current every 30 minutes. It is worked out from boat speed, heading and GPS, so sideways slip and compass error show up as current too. The arrows pointing across the track along the south shore are largely that: allowing for it cuts them by a third to a half. <b>[inference]</b> <b>Correction:</b> an earlier version said the current ran over 1.5 kt for about 12 hours. That figure does not hold up and is withdrawn."),
+            ("C23", "SPECULATIVE", "c23", "Plum Gut: the fleet and Max’s reading",
+             "Each boat that crossed before 04:00 Saturday, placed on the predicted current, with Max’s own reading as the star. Hers was about 0.4 kt weaker than predicted. One reading cannot correct the prediction for boats that crossed hours earlier or later. <b>[inference]</b>, speculative."),
         ]),
         ("E", "Maneuvers, helm and the plan",
-         "What the deck and the nav station were doing — the most person-adjacent charts here, and "
-         "the private-cut boundary runs through this section.", [
-            ("C24", "CANDIDATE", "c24", "The maneuver ledger",
-             "All 87 maneuvers on the race clock: 26 in the six harbour-and-reach hours, 24 in the "
-             "shifty overnight-and-park block, two per powered evening reach. Density is the story — "
-             "the boat was worked hardest exactly where the breeze was least. <b>[fact]</b> under a "
-             "stated rule (TWA sign change held 90 s)."),
-            ("C25", "CANDIDATE", "c25", "What a maneuver cost",
-             "Median speed through each tack and gybe, as % of that maneuver's own approach speed "
-             "(band = middle half). <b>Gybes cut deeper than tacks</b> — to a median 73% of approach "
-             "speed against the tacks' 82% — and both are back to par inside two to three minutes. "
-             "Only maneuvers with over 3 kt of approach speed can be scored (n = 30 tacks, 9 gybes); "
-             "the drifting-park ones cannot. Shown as distributions, never a single \"cost\" number — "
-             "isolating a maneuver from a shifting breeze is genuinely hard. <b>[inference]</b>. "
-             "Expedition's own TackLoss channels were empty; this is derived."),
-            ("C26", "PRIVATE", "c26", "Helm workload by watch",
-             "% of target per 3-hour shift, coloured by which watch had the deck (gold = owner's, "
-             "per the crew log — which is <b>[recall]</b>, offered as approximate). Tooltips carry "
-             "rudder SD, heel SD, maneuvers. <b>The entanglement is the caveat</b>: the shifts that "
-             "score worst are the shifts the chart called for a kite, and this chart cannot separate "
-             "deck from sail plan. Private cut only; if the framing can't survive contact with the "
-             "crew, it doesn't ship."),
-            ("C27", "PRIVATE", "c27", "The navigator's plan, and 31 minutes of doubt",
-             "The 17 waypoint targets as holds on a timeline: Montauk held 25 h 55 m down the whole "
-             "south shore, then ten changes in 31 minutes at dawn Saturday (gold band), resolving "
-             "into a mid-Sound choice held 3 h 45. <b>[fact]</b> for the sequence — corrected from "
-             "the ghost-stream's fake 414 — and <b>[inference]</b> for the word \"doubt\". Private "
-             "cut: it names a person's hesitation."),
-            ("C28", "CANDIDATE", "c28", "Depth, and how close the beach lane ran",
-             "Minimum sounding per 5 minutes, drawn shallow-up because that is how it feels aboard. "
-             "4.5 m off the south shore Friday afternoon — the inshore lane was sailed to single "
-             "digits of water. <b>[fact]</b>; transducer depth, zero-values cleaned."),
+         "What the deck and the navigator were doing. Two of these describe individual people’s work and are "
+         "for the crew only.", [
+            ("C24", "CANDIDATE", "c24", "Every tack and gybe",
+             "35 tacks and 7 gybes. 25 of the tacks came in the first three hours, beating out of the harbor; there were none at all on Thursday evening’s reach. A maneuver counts only if the wind stayed on the new side for 90 seconds. <b>[fact]</b> under that rule. <b>Correction:</b> an earlier version counted 87, mostly wind-angle flicker in light air."),
+            ("C25", "CANDIDATE", "c25", "What a tack cost",
+             "Boat speed through each maneuver as a share of the speed beforehand; the band is the middle half. A typical tack dropped to 82% and was back to full speed in about a minute and a half. The gybe line dips further, but it rests on only 5 gybes, too few to compare. <b>[inference]</b>"),
+            ("C26", "PRIVATE", "c26", "Share of target speed by watch",
+             "Each three-hour watch, gold for the owner’s and grey for the other. Watches with no bar had almost no wind of 6 kt or more. Watch times come from memory <b>[recall]</b>. The lowest watches are also the ones where the chart called for a downwind sail and the wind was lighter, so this cannot separate the crew from the conditions. For the crew only."),
+            ("C27", "PRIVATE", "c27", "The navigator’s waypoints",
+             "Which mark the navigation computer was set to. Montauk was loaded for almost 26 hours. On Saturday, from 05:58 to 06:29, the mark changed ten times (gold band), then stayed on one point for 3 h 45 min. <b>[fact]</b> for the sequence. Why it changed is not recorded. For the crew only."),
+            ("C28", "CANDIDATE", "c28", "Depth under the boat",
+             "The shallowest reading every five minutes, with shallow water at the top. The minimum was 4.5 m, close to the beach on Friday at 14:30. <b>[fact]</b> Measured; the sensor’s offset is unknown."),
         ]),
         ("F", "Instrument × fleet",
-         "One boat's truth against 52 boats' behaviour — the bridge charts.", [
+         "One boat’s instruments against 52 boats’ tracks.", [
             ("C29", "SHIPPED", "module:maxtruth", "", ""),
-            ("C30", "CANDIDATE", "c30", "Her wind vs the fleet's progress",
-             "Max's measured wind (magenta) and the fleet's median closing speed on the finish "
-             "(slate; VMC, never VMG — I18) on one knots axis. The fleet's speed follows her "
-             "anemometer with striking fidelity for boats spread over 40 nm — and that is "
-             "correlation across a shared weather system, never causation. <b>[inference]</b> "
-             "throughout, and the honest version says so on the chart."),
+            ("C30", "CANDIDATE", "c30", "Max’s wind and the fleet’s progress",
+             "Wind at Max (magenta) and the fleet’s median speed toward the finish (grey), both in knots. They rise and fall together over the race (correlation 0.7), most clearly on Friday. Both follow the same weather, so this does not mean one explains the other for any single boat. <b>[inference]</b>"),
         ]),
     ]
 
@@ -230,7 +137,10 @@ def main(insights_path, out_path):
       {inner}
     </section>'''
 
-    html = f"""<title>Max — the full catalogue, 30 insights</title>
+    html = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Max — the full catalogue, 30 insights</title>
+<meta name="claude:search" content="Thirty interactive charts from one yacht's instrument log in the 2026 Around Long Island Regatta: wind, forecasts, boat speed against design targets, tidal current, tacks and gybes, and comparison with the fleet tracker. Each chart has a caption and a confidence label.">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
 :root{{
@@ -281,15 +191,14 @@ footer{{border-top:1px solid var(--edge);margin-top:50px;padding-top:20px;font-s
 code{{font-family:var(--mono);font-size:12px;background:var(--inset);padding:1px 5px}}
 :focus-visible{{outline:2px solid var(--magenta);outline-offset:2px}}
 @media (prefers-reduced-motion:reduce){{*{{animation:none!important;transition:none!important}}}}
-</style>
+</style></head><body>
 <div class="wrap">
   <header class="masthead">
     <span class="eyebrow">ALIR 2026 · Max · Pogo 50 · crew-only cut</span>
     <h1>The full catalogue — 30 insights</h1>
-    <p class="sub">Every entry from the chart catalogue, one chart per id — nothing merged, nothing
-      skipped. Five are the shipped dashboard modules running their real code; the rest are candidates
-      rendered from the same cleaned data. Each panel names its evidence class and confidence, and
-      the ones that must not ship yet say so on their own chip.</p>
+    <p class="sub">One chart for each idea in the catalogue. Five are already in the dashboard; the rest are
+      candidates. Corrected on 29 December 2026: the log’s clock, compass and directions were fixed, and
+      several findings changed. Those charts say what changed.</p>
     <div class="legendrow">
       <span class="chip ship">SHIPPED</span><span class="chip">CANDIDATE</span>
       <span class="chip block">BLOCKED</span><span class="chip priv">PRIVATE</span>
@@ -298,10 +207,9 @@ code{{font-family:var(--mono);font-size:12px;background:var(--inset);padding:1px
   </header>
   {sections}
   <footer>
-    <p>Data: <code>races/alir2026/raw/max/</code> (cleaned per the memo — ghost stream removed, −26°
-      flicker repaired, k = 0.940 applied) · fleet numbers from the pipeline payload, never recomputed ·
-      generators <code>gen_insights.py</code> + <code>gen_max_constants.py</code>. Chart plates stay
-      light in both themes: the light plate is what ships.</p>
+    <p>Labels: [fact] is taken directly from the data, [inference] is a judgment, [recall] is from memory.
+      Data: <code>races/alir2026/raw/max/</code>, cleaned by <code>clean_expedition.py</code>. Fleet
+      numbers come from the race pipeline.</p>
   </footer>
 </div>
 <script>{plotly}</script>
@@ -328,6 +236,7 @@ const CTX={{h:{{BASE,GAX,AXFONT,narrow}},cfg:{{time:{{tzLabel:'EDT'}}}}}};
 <script>{mods['maxtruth']}</script>
 <script>{mods['maxfcst']}</script>
 <script>{js}</script>
+</body></html>
 """
     pathlib.Path(out_path).write_text(html)
     print(f"wrote {out_path}  {len(html)/1e6:.2f} MB")
